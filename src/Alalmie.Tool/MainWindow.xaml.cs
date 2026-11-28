@@ -2002,12 +2002,6 @@ public partial class MainWindow : Window
             if (action != null) button.Click += (sender, e) => { if (serviceBusy || !AdbButton.IsEnabled) return; action(sender, e); };
             panel.Children.Add(button);
         }
-        void Unavailable(System.Windows.Controls.StackPanel panel, string title)
-        {
-            panel.Children.Add(new System.Windows.Controls.TextBlock {
-                Text = title + " — Not implemented", TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.65, Margin = new Thickness(10, 6, 10, 6) });
-        }
         void Section(System.Windows.Controls.StackPanel panel, string title)
         {
             panel.Children.Add(new System.Windows.Controls.TextBlock {
@@ -2033,9 +2027,9 @@ public partial class MainWindow : Window
         {
             Section(p, "RECOVERY MODE / DFU MODE");
             Hint(p, "Recovery Mode: connect to computer → Force restart (varies by model).\nDFU Mode: Recovery → hold Side + Volume Down for 5s → release Side, hold Volume Down for 10s.");
-            Unavailable(p, "[USB] Detect Recovery / DFU mode device");
-            Unavailable(p, "[USB] Exit Recovery Mode (kick device)");
-            Unavailable(p, "[USB] Enter / Exit DFU Mode");
+            ActionRow(p, "[USB] Enter Recovery Mode / دخول ريكفري", AppleRecoveryMode_Click, "enter_recovery");
+            ActionRow(p, "[USB] Exit Recovery Mode / خروج من ريكفري", AppleRecoveryMode_Click, "exit_recovery");
+            ActionRow(p, "[USB] Detect Recovery / DFU device", AppleDetectRecovery_Click);
             Section(p, "How to enter Recovery Mode");
             Hint(p, "iPhone 8 and later: press Volume Up, release; press Volume Down, release; press and hold Side until Recovery screen.");
             Hint(p, "iPhone 7: hold Side + Volume Down until Recovery screen.");

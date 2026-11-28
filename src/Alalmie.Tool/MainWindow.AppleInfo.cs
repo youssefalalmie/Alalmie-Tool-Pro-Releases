@@ -651,6 +651,81 @@ public partial class MainWindow
         }
     }
 
+    private async void AppleDetectRecovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (serviceBusy || !AdbButton.IsEnabled) return;
+        ResetOperationLog();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(connectionCancel.Token);
+        serviceBusy = true;
+        AdbButton.IsEnabled = FastbootButton.IsEnabled = ReadInfoButton.IsEnabled = false;
+        BeginCancellableOperation(cancel, "Apple Detect Recovery/DFU");
+        bool completed = false;
+        try
+        {
+            Log.AppendText("[Apple] Scanning for devices in Recovery / DFU mode...\n");
+
+            // Try irecovery -q to query recovery-mode device
+            var tool = FindIdeviceTool("irecovery");
+            if (tool == null)
+            {
+                Log.AppendText("[Apple] irecovery not found. Install libirecovery.\n");
+                Log.AppendText("[Apple] Download: https://github.com/libimobiledevice-win32/imobiledevice-net\n");
+                return;
+            }
+            var info = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            info.ArgumentList.Add("-q");
+            using var process = Process.Start(info);
+            if (process == null) { Log.AppendText("[Apple] Cannot start irecovery.\n"); return; }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await process.WaitForExitAsync(timeout.Token);
+            var stdout = (await process.StandardOutput.ReadToEndAsync()).Trim();
+            var stderr = (await process.StandardError.ReadToEndAsync()).Trim();
+
+            if (process.ExitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
+            {
+                Log.AppendText("[Apple] Device detected in Recovery/DFU mode:\n");
+                Log.AppendText(stdout + "\n");
+                completed = true;
+            }
+            else
+            {
+                Log.AppendText("[Apple] No device found in Recovery or DFU mode.\n");
+                if (!string.IsNullOrWhiteSpace(stderr)) Log.AppendText(stderr + "\n");
+                Log.AppendText("[Apple] Make sure the device is connected via USB and is in Recovery or DFU mode.\n");
+            }
+
+            // Also try normal mode detection
+            var idTool = FindIdeviceTool("idevice_id");
+            if (idTool != null)
+            {
+                var idInfo = new ProcessStartInfo(idTool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                idInfo.ArgumentList.Add("-l");
+                using var idProc = Process.Start(idInfo);
+                if (idProc != null)
+                {
+                    using var idTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);
+                    idTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    await idProc.WaitForExitAsync(idTimeout.Token);
+                    var ids = (await idProc.StandardOutput.ReadToEndAsync()).Trim();
+                    if (!string.IsNullOrWhiteSpace(ids))
+                    {
+                        Log.AppendText("[Apple] Normal-mode device(s) also detected: " + ids + "\n");
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) { Log.AppendText("[Apple] Cancelled.\n"); }
+        catch (Exception ex) { Log.AppendText($"[Apple] Error: {ex.Message}\n"); }
+        finally
+        {
+            EndCancellableOperation(cancel, completed);
+            serviceBusy = false;
+            AdbButton.IsEnabled = FastbootButton.IsEnabled = ReadInfoButton.IsEnabled = true;
+            Log.ScrollToEnd();
+        }
+    }
+
     private string? FindIdeviceTool(string name)
     {
         var local = System.IO.Path.Combine(AppContext.BaseDirectory, name + ".exe");
