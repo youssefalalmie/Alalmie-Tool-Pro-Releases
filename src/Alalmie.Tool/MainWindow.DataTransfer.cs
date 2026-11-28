@@ -8,11 +8,18 @@ namespace Alalmie.Tool;
 
 public partial class MainWindow
 {
-    private ComboBox? transferDirection;
     private readonly Dictionary<string, CheckBox> transferChecks = new();
     private TextBlock? transferStatus;
     private Button? transferStartBtn;
     private ProgressBar? transferProgress;
+    private TextBlock? sourceDeviceLabel;
+    private TextBlock? targetDeviceLabel;
+    private Border? sourceDeviceBox;
+    private Border? targetDeviceBox;
+
+    private record DetectedDevice(string Type, string Id, string Name);
+    private DetectedDevice? transferSource;
+    private DetectedDevice? transferTarget;
 
     private Panel BuildDataTransferPanel()
     {
@@ -27,7 +34,7 @@ public partial class MainWindow
         };
         header.Child = new TextBlock
         {
-            Text = "نقل البيانات / Data Transfer",
+            Text = "\u0646\u0642\u0644 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a / Data Transfer",
             Foreground = HuaweiBrush("#E2E8F0"), FontWeight = FontWeights.SemiBold,
             FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center
         };
@@ -43,7 +50,7 @@ public partial class MainWindow
         var instrStack = new StackPanel();
         instrStack.Children.Add(new TextBlock
         {
-            Text = "طريقة التوصيل / Connection Setup",
+            Text = "\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062a\u0648\u0635\u064a\u0644 / Connection Setup",
             Foreground = HuaweiBrush("#60A5FA"), FontWeight = FontWeights.SemiBold,
             FontSize = 13, Margin = new Thickness(0, 0, 0, 8)
         });
@@ -64,10 +71,9 @@ public partial class MainWindow
             Text = "iPhone / iPad", Foreground = HuaweiBrush("#FFFFFF"),
             FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4)
         });
-        iphoneStack.Children.Add(InstrStep("1. وصّل الايفون بكابل USB"));
-        iphoneStack.Children.Add(InstrStep("2. اضغط 'وثوق / Trust' على الايفون"));
-        iphoneStack.Children.Add(InstrStep("3. ادخل رمز القفل لو طلب"));
-        iphoneStack.Children.Add(InstrStep("يتطلب: iTunes drivers + libimobiledevice"));
+        iphoneStack.Children.Add(InstrStep("1. \u0648\u0635\u0651\u0644 \u0627\u0644\u0627\u064a\u0641\u0648\u0646 \u0628\u0643\u0627\u0628\u0644 USB"));
+        iphoneStack.Children.Add(InstrStep("2. \u0627\u0636\u063a\u0637 '\u0648\u062b\u0648\u0642 / Trust' \u0639\u0644\u0649 \u0627\u0644\u0627\u064a\u0641\u0648\u0646"));
+        iphoneStack.Children.Add(InstrStep("3. \u0627\u062f\u062e\u0644 \u0631\u0645\u0632 \u0627\u0644\u0642\u0641\u0644 \u0644\u0648 \u0637\u0644\u0628"));
         iphoneInstr.Child = iphoneStack;
         Grid.SetColumn(iphoneInstr, 0);
         instrGrid.Children.Add(iphoneInstr);
@@ -84,10 +90,10 @@ public partial class MainWindow
             Text = "Android", Foreground = HuaweiBrush("#FFFFFF"),
             FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4)
         });
-        androidStack.Children.Add(InstrStep("1. فعّل تصحيح USB / USB Debugging"));
-        androidStack.Children.Add(InstrStep("2. الإعدادات > حول الهاتف > 7 ضغطات على رقم البناء"));
-        androidStack.Children.Add(InstrStep("3. خيارات المطور > تصحيح USB > تشغيل"));
-        androidStack.Children.Add(InstrStep("4. وصّل الموبايل واضغط 'السماح / Allow'"));
+        androidStack.Children.Add(InstrStep("1. \u0641\u0639\u0651\u0644 \u062a\u0635\u062d\u064a\u062d USB / USB Debugging"));
+        androidStack.Children.Add(InstrStep("2. \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a > \u062d\u0648\u0644 \u0627\u0644\u0647\u0627\u062a\u0641 > 7 \u0636\u063a\u0637\u0627\u062a"));
+        androidStack.Children.Add(InstrStep("3. \u062e\u064a\u0627\u0631\u0627\u062a \u0627\u0644\u0645\u0637\u0648\u0631 > \u062a\u0635\u062d\u064a\u062d USB"));
+        androidStack.Children.Add(InstrStep("4. \u0648\u0635\u0651\u0644 \u0648\u0627\u0636\u063a\u0637 '\u0627\u0644\u0633\u0645\u0627\u062d / Allow'"));
         androidInstr.Child = androidStack;
         Grid.SetColumn(androidInstr, 1);
         instrGrid.Children.Add(androidInstr);
@@ -96,25 +102,87 @@ public partial class MainWindow
         instrBox.Child = instrStack;
         root.Children.Add(instrBox);
 
-        // Direction selector
-        var dirPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-        dirPanel.Children.Add(new TextBlock
+        // Source / Swap / Target device boxes
+        var deviceRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        deviceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        deviceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50, GridUnitType.Pixel) });
+        deviceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        // Source box
+        sourceDeviceBox = new Border
         {
-            Text = "اتجاه النقل:", Foreground = HuaweiBrush("#E2E8F0"),
-            FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0)
-        });
-        transferDirection = new ComboBox
-        {
-            Width = 300, FontSize = 13,
-            Background = HuaweiBrush("#152238"), Foreground = HuaweiBrush("#E2E8F0")
+            Background = HuaweiBrush("#152238"), CornerRadius = new CornerRadius(6),
+            BorderBrush = HuaweiBrush("#315A86"), BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 10, 12, 10)
         };
-        transferDirection.Items.Add("iPhone → Android (من الايفون للاندرويد)");
-        transferDirection.Items.Add("Android → iPhone (من الاندرويد للايفون)");
-        transferDirection.Items.Add("iPhone → iPhone (من ايفون لايفون)");
-        transferDirection.SelectedIndex = 0;
-        dirPanel.Children.Add(transferDirection);
-        root.Children.Add(dirPanel);
+        var srcStack = new StackPanel();
+        srcStack.Children.Add(new TextBlock
+        {
+            Text = "\u0627\u0644\u0645\u0635\u062f\u0631 / Source",
+            Foreground = HuaweiBrush("#60A5FA"), FontWeight = FontWeights.SemiBold,
+            FontSize = 12, Margin = new Thickness(0, 0, 0, 6)
+        });
+        sourceDeviceLabel = new TextBlock
+        {
+            Text = "\u062c\u0627\u0631\u064a \u0627\u0644\u0628\u062d\u062b... / Detecting...",
+            Foreground = HuaweiBrush("#94A3B8"), FontSize = 13,
+            TextWrapping = TextWrapping.Wrap
+        };
+        srcStack.Children.Add(sourceDeviceLabel);
+        sourceDeviceBox.Child = srcStack;
+        Grid.SetColumn(sourceDeviceBox, 0);
+        deviceRow.Children.Add(sourceDeviceBox);
+
+        // Swap button
+        var swapBtn = new Button
+        {
+            Content = "\u21C4",
+            Width = 40, Height = 40, FontSize = 20, FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "\u0639\u0643\u0633 / Swap"
+        };
+        swapBtn.Click += SwapDevices_Click;
+        Grid.SetColumn(swapBtn, 1);
+        deviceRow.Children.Add(swapBtn);
+
+        // Target box
+        targetDeviceBox = new Border
+        {
+            Background = HuaweiBrush("#152238"), CornerRadius = new CornerRadius(6),
+            BorderBrush = HuaweiBrush("#315A86"), BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 10, 12, 10)
+        };
+        var tgtStack = new StackPanel();
+        tgtStack.Children.Add(new TextBlock
+        {
+            Text = "\u0627\u0644\u0647\u062f\u0641 / Target",
+            Foreground = HuaweiBrush("#FbbF24"), FontWeight = FontWeights.SemiBold,
+            FontSize = 12, Margin = new Thickness(0, 0, 0, 6)
+        });
+        targetDeviceLabel = new TextBlock
+        {
+            Text = "\u062c\u0627\u0631\u064a \u0627\u0644\u0628\u062d\u062b... / Detecting...",
+            Foreground = HuaweiBrush("#94A3B8"), FontSize = 13,
+            TextWrapping = TextWrapping.Wrap
+        };
+        tgtStack.Children.Add(targetDeviceLabel);
+        targetDeviceBox.Child = tgtStack;
+        Grid.SetColumn(targetDeviceBox, 2);
+        deviceRow.Children.Add(targetDeviceBox);
+
+        root.Children.Add(deviceRow);
+
+        // Refresh devices button
+        var refreshBtn = new Button
+        {
+            Content = "\u0625\u0639\u0627\u062f\u0629 \u0641\u062d\u0635 \u0627\u0644\u0623\u062c\u0647\u0632\u0629 / Refresh Devices",
+            Padding = new Thickness(14, 6, 14, 6), FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        refreshBtn.Click += async (_, _) => await DetectTransferDevices();
+        root.Children.Add(refreshBtn);
 
         // Data type checkboxes
         var dataBox = new Border
@@ -125,7 +193,7 @@ public partial class MainWindow
         var dataStack = new StackPanel();
         dataStack.Children.Add(new TextBlock
         {
-            Text = "اختر البيانات للنقل / Select Data to Transfer",
+            Text = "\u0627\u062e\u062a\u0631 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0644\u0644\u0646\u0642\u0644 / Select Data to Transfer",
             Foreground = HuaweiBrush("#60A5FA"), FontWeight = FontWeights.SemiBold,
             FontSize = 13, Margin = new Thickness(0, 0, 0, 8)
         });
@@ -137,7 +205,7 @@ public partial class MainWindow
 
         void AddCheck(string key, string label, string desc, int col)
         {
-            if (col == 0 && row > 0 || col == 0 && row == 0)
+            if (col == 0)
                 checkGrid.RowDefinitions.Add(new RowDefinition());
 
             var panel = new StackPanel { Margin = new Thickness(0, 4, 8, 4) };
@@ -161,14 +229,14 @@ public partial class MainWindow
             if (col == 1) row++;
         }
 
-        AddCheck("photos", "الصور / Photos", "JPG, PNG, HEIC from Camera Roll", 0);
-        AddCheck("videos", "الفيديوهات / Videos", "MP4, MOV from Camera Roll", 1);
+        AddCheck("photos", "\u0627\u0644\u0635\u0648\u0631 / Photos", "JPG, PNG, HEIC", 0);
+        AddCheck("videos", "\u0627\u0644\u0641\u064a\u062f\u064a\u0648\u0647\u0627\u062a / Videos", "MP4, MOV", 1);
         row++;
-        AddCheck("contacts", "جهات الاتصال / Contacts", "Export as vCard (.vcf)", 0);
-        AddCheck("whatsapp", "واتساب / WhatsApp", "Chat backups and media", 1);
+        AddCheck("contacts", "\u062c\u0647\u0627\u062a \u0627\u0644\u0627\u062a\u0635\u0627\u0644 / Contacts", "vCard (.vcf)", 0);
+        AddCheck("whatsapp", "\u0648\u0627\u062a\u0633\u0627\u0628 / WhatsApp", "Chat backups + media", 1);
         row++;
-        AddCheck("music", "الموسيقى / Music", "MP3, M4A audio files", 0);
-        AddCheck("documents", "المستندات / Documents", "PDF, DOC and other files", 1);
+        AddCheck("music", "\u0627\u0644\u0645\u0648\u0633\u064a\u0642\u0649 / Music", "MP3, M4A", 0);
+        AddCheck("documents", "\u0627\u0644\u0645\u0633\u062a\u0646\u062f\u0627\u062a / Documents", "PDF, DOC, etc.", 1);
 
         dataStack.Children.Add(checkGrid);
         dataBox.Child = dataStack;
@@ -177,7 +245,7 @@ public partial class MainWindow
         // Status + progress
         transferStatus = new TextBlock
         {
-            Text = "جاهز للنقل. وصّل الجهازين واختر البيانات ثم اضغط 'بدء النقل'.",
+            Text = "\u0648\u0635\u0651\u0644 \u0627\u0644\u062c\u0647\u0627\u0632\u064a\u0646 \u0648\u0627\u062e\u062a\u0631 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u062b\u0645 \u0627\u0636\u063a\u0637 '\u0628\u062f\u0621 \u0627\u0644\u0646\u0642\u0644'.",
             Foreground = HuaweiBrush("#94A3B8"), FontSize = 12,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
         };
@@ -196,7 +264,7 @@ public partial class MainWindow
         // Start button
         transferStartBtn = new Button
         {
-            Content = "بدء النقل / Start Transfer",
+            Content = "\u0628\u062f\u0621 \u0627\u0644\u0646\u0642\u0644 / Start Transfer",
             Padding = new Thickness(20, 10, 20, 10),
             FontSize = 14, FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -204,6 +272,9 @@ public partial class MainWindow
         };
         transferStartBtn.Click += TransferStart_Click;
         root.Children.Add(transferStartBtn);
+
+        // Auto-detect devices when panel loads
+        _ = DetectTransferDevices();
 
         return root;
     }
@@ -217,29 +288,145 @@ public partial class MainWindow
         };
     }
 
+    private async Task DetectTransferDevices()
+    {
+        var devices = new List<DetectedDevice>();
+
+        // Detect iPhones
+        var ideviceinfo = FindIdeviceTool("ideviceinfo");
+        if (ideviceinfo != null)
+        {
+            var ideviceId = FindIdeviceTool("idevice_id");
+            if (ideviceId != null)
+            {
+                var list = await RunToolOutput(ideviceId, "-l");
+                foreach (var udid in list.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (udid.Length < 10) continue;
+                    var name = await RunToolOutput(ideviceinfo, "-u", udid, "-k", "DeviceName");
+                    var model = await RunToolOutput(ideviceinfo, "-u", udid, "-k", "ProductType");
+                    var label = string.IsNullOrWhiteSpace(name) ? $"iPhone ({udid[..8]}...)" : name.Trim();
+                    if (!string.IsNullOrWhiteSpace(model)) label += $" [{model.Trim()}]";
+                    devices.Add(new DetectedDevice("iPhone", udid.Trim(), label));
+                }
+            }
+            else
+            {
+                var udid = await RunToolOutput(ideviceinfo, "-k", "UniqueDeviceID");
+                if (!string.IsNullOrWhiteSpace(udid))
+                {
+                    var name = await RunToolOutput(ideviceinfo, "-k", "DeviceName");
+                    var model = await RunToolOutput(ideviceinfo, "-k", "ProductType");
+                    var label = string.IsNullOrWhiteSpace(name) ? $"iPhone ({udid.Trim()[..8]}...)" : name.Trim();
+                    if (!string.IsNullOrWhiteSpace(model)) label += $" [{model.Trim()}]";
+                    devices.Add(new DetectedDevice("iPhone", udid.Trim(), label));
+                }
+            }
+        }
+
+        // Detect Androids
+        var adbDevices = await RunAdbOutput("devices", "-l");
+        foreach (var line in adbDevices.Split('\n'))
+        {
+            if (!line.Contains("device") || line.StartsWith("List") || line.Contains("offline") || line.Contains("unauthorized"))
+                continue;
+            var parts = line.Split('\t', ' ');
+            var serial = parts[0].Trim();
+            if (serial.Length < 3) continue;
+
+            var modelStr = await RunAdbOutput("-s", serial, "shell", "getprop", "ro.product.model");
+            var brandStr = await RunAdbOutput("-s", serial, "shell", "getprop", "ro.product.brand");
+            var label = !string.IsNullOrWhiteSpace(brandStr) && !string.IsNullOrWhiteSpace(modelStr)
+                ? $"{brandStr.Trim()} {modelStr.Trim()}"
+                : $"Android ({serial})";
+            devices.Add(new DetectedDevice("Android", serial, label));
+        }
+
+        // Assign source and target
+        if (devices.Count >= 2)
+        {
+            transferSource = devices[0];
+            transferTarget = devices[1];
+        }
+        else if (devices.Count == 1)
+        {
+            transferSource = devices[0];
+            transferTarget = null;
+        }
+        else
+        {
+            transferSource = null;
+            transferTarget = null;
+        }
+
+        UpdateDeviceLabels();
+    }
+
+    private void UpdateDeviceLabels()
+    {
+        if (sourceDeviceLabel != null)
+        {
+            if (transferSource != null)
+            {
+                sourceDeviceLabel.Text = $"\u25CF {transferSource.Name}";
+                sourceDeviceLabel.Foreground = HuaweiBrush(transferSource.Type == "iPhone" ? "#86EFAC" : "#60A5FA");
+            }
+            else
+            {
+                sourceDeviceLabel.Text = "\u0644\u0627 \u064a\u0648\u062c\u062f \u062c\u0647\u0627\u0632 / No device";
+                sourceDeviceLabel.Foreground = HuaweiBrush("#F87171");
+            }
+        }
+
+        if (targetDeviceLabel != null)
+        {
+            if (transferTarget != null)
+            {
+                targetDeviceLabel.Text = $"\u25CF {transferTarget.Name}";
+                targetDeviceLabel.Foreground = HuaweiBrush(transferTarget.Type == "iPhone" ? "#86EFAC" : "#60A5FA");
+            }
+            else
+            {
+                targetDeviceLabel.Text = "\u0644\u0627 \u064a\u0648\u062c\u062f \u062c\u0647\u0627\u0632 / No device";
+                targetDeviceLabel.Foreground = HuaweiBrush("#F87171");
+            }
+        }
+
+        if (sourceDeviceBox != null)
+            sourceDeviceBox.BorderBrush = HuaweiBrush(transferSource != null ? "#315A86" : "#7F1D1D");
+        if (targetDeviceBox != null)
+            targetDeviceBox.BorderBrush = HuaweiBrush(transferTarget != null ? "#315A86" : "#7F1D1D");
+    }
+
+    private void SwapDevices_Click(object sender, RoutedEventArgs e)
+    {
+        (transferSource, transferTarget) = (transferTarget, transferSource);
+        UpdateDeviceLabels();
+    }
+
     private async void TransferStart_Click(object sender, RoutedEventArgs e)
     {
         if (serviceBusy || !AdbButton.IsEnabled) return;
 
-        var selected = transferChecks.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
-        if (selected.Count == 0)
+        if (transferSource == null || transferTarget == null)
         {
-            MessageBox.Show(this, "اختر نوع بيانات واحد على الأقل للنقل.\nSelect at least one data type.",
+            MessageBox.Show(this,
+                "\u0648\u0635\u0651\u0644 \u0627\u0644\u062c\u0647\u0627\u0632\u064a\u0646 \u0623\u0648\u0644\u0627\u064b \u062b\u0645 \u0627\u0636\u063a\u0637 '\u0625\u0639\u0627\u062f\u0629 \u0641\u062d\u0635'.\nConnect both devices first, then press Refresh.",
                 "Data Transfer", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        int dirIndex = transferDirection?.SelectedIndex ?? 0;
-        var dirLabel = dirIndex switch
+        var selected = transferChecks.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
+        if (selected.Count == 0)
         {
-            0 => "iPhone → Android",
-            1 => "Android → iPhone",
-            2 => "iPhone → iPhone",
-            _ => "Unknown"
-        };
+            MessageBox.Show(this, "\u0627\u062e\u062a\u0631 \u0646\u0648\u0639 \u0628\u064a\u0627\u0646\u0627\u062a \u0648\u0627\u062d\u062f \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644.\nSelect at least one data type.",
+                "Data Transfer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
 
+        var dirLabel = $"{transferSource.Name} \u2192 {transferTarget.Name}";
         if (MessageBox.Show(this,
-            $"Transfer {selected.Count} data type(s): {dirLabel}?\n\nنقل {selected.Count} أنواع بيانات: {dirLabel}؟",
+            $"\u0646\u0642\u0644 {selected.Count} \u0623\u0646\u0648\u0627\u0639 \u0628\u064a\u0627\u0646\u0627\u062a:\n{dirLabel}\n\nTransfer {selected.Count} data type(s):\n{dirLabel}",
             "Data Transfer", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
@@ -255,13 +442,17 @@ public partial class MainWindow
 
         try
         {
-            completed = dirIndex switch
-            {
-                0 => await TransferIPhoneToAndroid(selected, cancel.Token),
-                1 => await TransferAndroidToIPhone(selected, cancel.Token),
-                2 => await TransferIPhoneToIPhone(selected, cancel.Token),
-                _ => false
-            };
+            var src = transferSource;
+            var tgt = transferTarget;
+
+            if (src.Type == "iPhone" && tgt.Type == "iPhone")
+                completed = await TransferIPhoneToIPhone(src, tgt, selected, cancel.Token);
+            else if (src.Type == "iPhone" && tgt.Type == "Android")
+                completed = await TransferIPhoneToAndroid(src, tgt, selected, cancel.Token);
+            else if (src.Type == "Android" && tgt.Type == "iPhone")
+                completed = await TransferAndroidToIPhone(src, tgt, selected, cancel.Token);
+            else if (src.Type == "Android" && tgt.Type == "Android")
+                completed = await TransferAndroidToAndroid(src, tgt, selected, cancel.Token);
         }
         catch (OperationCanceledException) { Log.AppendText("[Transfer] Cancelled.\n"); }
         catch (Exception ex) { Log.AppendText($"[Transfer] Error: {ex.Message}\n"); }
@@ -274,45 +465,15 @@ public partial class MainWindow
             transferProgress.Visibility = Visibility.Collapsed;
             Log.ScrollToEnd();
             if (transferStatus != null)
-                transferStatus.Text = completed ? "النقل تم بنجاح! / Transfer complete!" : "فشل النقل أو تم إلغاؤه.";
+                transferStatus.Text = completed
+                    ? "\u0627\u0644\u0646\u0642\u0644 \u062a\u0645 \u0628\u0646\u062c\u0627\u062d! / Transfer complete!"
+                    : "\u0641\u0634\u0644 \u0627\u0644\u0646\u0642\u0644 \u0623\u0648 \u062a\u0645 \u0625\u0644\u063a\u0627\u0624\u0647.";
         }
     }
 
-    private async Task<bool> TransferIPhoneToAndroid(List<string> types, CancellationToken ct)
+    private async Task<bool> TransferIPhoneToAndroid(DetectedDevice src, DetectedDevice tgt, List<string> types, CancellationToken ct)
     {
-        // Step 1: Verify iPhone connected
-        var ideviceinfo = FindIdeviceTool("ideviceinfo");
-        if (ideviceinfo == null)
-        {
-            Log.AppendText("[Transfer] ideviceinfo not found. Install libimobiledevice.\n");
-            SetTransferStatus("ideviceinfo not found.");
-            return false;
-        }
-
-        SetTransferStatus("Checking iPhone connection...");
-        var udid = await RunToolOutput(ideviceinfo, "-k", "UniqueDeviceID");
-        if (string.IsNullOrWhiteSpace(udid))
-        {
-            Log.AppendText("[Transfer] No iPhone detected. Connect and trust first.\n");
-            SetTransferStatus("لا يوجد ايفون متصل. وصّل واعمل Trust.");
-            return false;
-        }
-        Log.AppendText($"[Transfer] iPhone found: {udid.Trim()}\n");
-
-        // Step 2: Verify Android connected via ADB
-        SetTransferStatus("Checking Android connection...");
-        var adbDevices = await RunAdbOutput("devices");
-        var androidLines = adbDevices.Split('\n').Where(l => l.Contains("device") && !l.StartsWith("List")).ToList();
-        if (androidLines.Count == 0)
-        {
-            Log.AppendText("[Transfer] No Android device found via ADB. Enable USB Debugging.\n");
-            SetTransferStatus("لا يوجد اندرويد متصل. فعّل تصحيح USB.");
-            return false;
-        }
-        var androidSerial = androidLines[0].Split('\t')[0].Trim();
-        Log.AppendText($"[Transfer] Android found: {androidSerial}\n");
-
-        // Step 3: Create temp directory
+        Log.AppendText($"[Transfer] {src.Name} \u2192 {tgt.Name}\n");
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_" + DateTime.Now.Ticks);
         Directory.CreateDirectory(tempDir);
 
@@ -321,7 +482,6 @@ public partial class MainWindow
 
         try
         {
-            // Step 4: Extract data from iPhone
             foreach (var type in types)
             {
                 ct.ThrowIfCancellationRequested();
@@ -331,13 +491,12 @@ public partial class MainWindow
                 var typeDir = System.IO.Path.Combine(tempDir, type);
                 Directory.CreateDirectory(typeDir);
 
-                SetTransferStatus($"Extracting {type} from iPhone...");
+                SetTransferStatus($"\u062c\u0627\u0631\u064a \u0627\u0633\u062a\u062e\u0631\u0627\u062c {type} \u0645\u0646 iPhone...");
                 Log.AppendText($"[Transfer] Extracting {type} from iPhone...\n");
 
                 switch (type)
                 {
-                    case "photos":
-                    case "videos":
+                    case "photos": case "videos": case "music": case "documents":
                         await ExtractIPhoneMedia(typeDir, type, ct);
                         break;
                     case "contacts":
@@ -346,19 +505,12 @@ public partial class MainWindow
                     case "whatsapp":
                         await ExtractIPhoneWhatsApp(typeDir, ct);
                         break;
-                    case "music":
-                        await ExtractIPhoneMedia(typeDir, "music", ct);
-                        break;
-                    case "documents":
-                        await ExtractIPhoneMedia(typeDir, "documents", ct);
-                        break;
                 }
 
                 var fileCount = Directory.Exists(typeDir) ? Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length : 0;
                 Log.AppendText($"[Transfer] Extracted {fileCount} {type} files.\n");
             }
 
-            // Step 5: Push to Android via ADB
             foreach (var type in types)
             {
                 ct.ThrowIfCancellationRequested();
@@ -367,69 +519,12 @@ public partial class MainWindow
 
                 var typeDir = System.IO.Path.Combine(tempDir, type);
                 if (!Directory.Exists(typeDir) || Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length == 0)
-                {
-                    Log.AppendText($"[Transfer] No {type} files to push.\n");
                     continue;
-                }
 
-                string androidDest = type switch
-                {
-                    "photos" => "/sdcard/DCIM/Transfer/",
-                    "videos" => "/sdcard/DCIM/Transfer/",
-                    "contacts" => "/sdcard/Download/",
-                    "whatsapp" => "/sdcard/Download/WhatsApp_Backup/",
-                    "music" => "/sdcard/Music/Transfer/",
-                    "documents" => "/sdcard/Download/Transfer/",
-                    _ => "/sdcard/Download/"
-                };
-
-                SetTransferStatus($"Pushing {type} to Android...");
-                Log.AppendText($"[Transfer] Pushing {type} to Android ({androidDest})...\n");
-
-                // Create destination directory
-                await RunAdbOutput("-s", androidSerial, "shell", "mkdir", "-p", androidDest);
-
-                // Push files
-                foreach (var file in Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var destFile = androidDest + System.IO.Path.GetFileName(file);
-                    await RunAdbOutput("-s", androidSerial, "push", file, destFile);
-                }
-
-                // Auto-install: trigger media scan so photos/videos appear in Gallery
-                if (type is "photos" or "videos" or "music")
-                {
-                    await RunAdbOutput("-s", androidSerial, "shell",
-                        "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-                        "-d", $"file://{androidDest}");
-                    // Also trigger full media scan
-                    await RunAdbOutput("-s", androidSerial, "shell",
-                        "am", "broadcast", "-a", "android.intent.action.MEDIA_MOUNTED",
-                        "--ez", "read-only", "false",
-                        "-d", "file:///sdcard");
-                }
-
-                // Auto-install: import contacts vCard into Contacts app
-                if (type == "contacts")
-                {
-                    var vcfFiles = Directory.GetFiles(typeDir, "*.vcf");
-                    foreach (var vcf in vcfFiles)
-                    {
-                        var destVcf = androidDest + System.IO.Path.GetFileName(vcf);
-                        // Open vCard with Contacts app to auto-import
-                        await RunAdbOutput("-s", androidSerial, "shell",
-                            "am", "start", "-a", "android.intent.action.VIEW",
-                            "-d", $"file://{destVcf}",
-                            "-t", "text/x-vcard");
-                    }
-                }
-
-                Log.AppendText($"[Transfer] {type} pushed and installed on Android.\n");
+                await PushToAndroid(tgt.Id, typeDir, type, ct);
             }
 
-            SetTransferStatus("النقل تم بنجاح! / Transfer complete!");
-            Log.AppendText("[Transfer] All data transferred successfully.\n");
+            SetTransferStatus("\u0627\u0644\u0646\u0642\u0644 \u062a\u0645 \u0628\u0646\u062c\u0627\u062d! / Transfer complete!");
             return true;
         }
         finally
@@ -438,38 +533,9 @@ public partial class MainWindow
         }
     }
 
-    private async Task<bool> TransferAndroidToIPhone(List<string> types, CancellationToken ct)
+    private async Task<bool> TransferAndroidToIPhone(DetectedDevice src, DetectedDevice tgt, List<string> types, CancellationToken ct)
     {
-        // Step 1: Verify Android connected
-        SetTransferStatus("Checking Android connection...");
-        var adbDevices = await RunAdbOutput("devices");
-        var androidLines = adbDevices.Split('\n').Where(l => l.Contains("device") && !l.StartsWith("List")).ToList();
-        if (androidLines.Count == 0)
-        {
-            Log.AppendText("[Transfer] No Android device found. Enable USB Debugging.\n");
-            SetTransferStatus("لا يوجد اندرويد. فعّل تصحيح USB.");
-            return false;
-        }
-        var androidSerial = androidLines[0].Split('\t')[0].Trim();
-        Log.AppendText($"[Transfer] Android found: {androidSerial}\n");
-
-        // Step 2: Verify iPhone connected
-        var ideviceinfo = FindIdeviceTool("ideviceinfo");
-        if (ideviceinfo == null)
-        {
-            Log.AppendText("[Transfer] ideviceinfo not found.\n");
-            SetTransferStatus("ideviceinfo not found. Install libimobiledevice.");
-            return false;
-        }
-        var udid = await RunToolOutput(ideviceinfo, "-k", "UniqueDeviceID");
-        if (string.IsNullOrWhiteSpace(udid))
-        {
-            Log.AppendText("[Transfer] No iPhone detected.\n");
-            SetTransferStatus("لا يوجد ايفون متصل.");
-            return false;
-        }
-        Log.AppendText($"[Transfer] iPhone found: {udid.Trim()}\n");
-
+        Log.AppendText($"[Transfer] {src.Name} \u2192 {tgt.Name}\n");
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_" + DateTime.Now.Ticks);
         Directory.CreateDirectory(tempDir);
 
@@ -478,7 +544,6 @@ public partial class MainWindow
 
         try
         {
-            // Pull from Android
             foreach (var type in types)
             {
                 ct.ThrowIfCancellationRequested();
@@ -488,44 +553,10 @@ public partial class MainWindow
                 var typeDir = System.IO.Path.Combine(tempDir, type);
                 Directory.CreateDirectory(typeDir);
 
-                SetTransferStatus($"Pulling {type} from Android...");
-                Log.AppendText($"[Transfer] Pulling {type} from Android...\n");
-
-                string[] androidPaths = type switch
-                {
-                    "photos" => ["/sdcard/DCIM/Camera/"],
-                    "videos" => ["/sdcard/DCIM/Camera/"],
-                    "contacts" => [], // handled separately
-                    "whatsapp" => ["/sdcard/Android/media/com.whatsapp/WhatsApp/", "/sdcard/WhatsApp/"],
-                    "music" => ["/sdcard/Music/"],
-                    "documents" => ["/sdcard/Documents/", "/sdcard/Download/"],
-                    _ => []
-                };
-
-                if (type == "contacts")
-                {
-                    // Export contacts via content provider
-                    var vcfPath = System.IO.Path.Combine(typeDir, "contacts.vcf");
-                    await RunAdbOutput("-s", androidSerial, "shell",
-                        "content", "query", "--uri", "content://com.android.contacts/contacts",
-                        "--projection", "display_name");
-                    // Pull contacts database
-                    await RunAdbOutput("-s", androidSerial, "pull",
-                        "/sdcard/Download/contacts_export.vcf", vcfPath);
-                }
-                else
-                {
-                    foreach (var path in androidPaths)
-                    {
-                        await RunAdbOutput("-s", androidSerial, "pull", path, typeDir);
-                    }
-                }
-
-                var fileCount = Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length;
-                Log.AppendText($"[Transfer] Pulled {fileCount} {type} files.\n");
+                SetTransferStatus($"\u062c\u0627\u0631\u064a \u0633\u062d\u0628 {type} \u0645\u0646 Android...");
+                await PullFromAndroid(src.Id, typeDir, type, ct);
             }
 
-            // Push to iPhone via AFC or backup restore
             foreach (var type in types)
             {
                 ct.ThrowIfCancellationRequested();
@@ -534,61 +565,276 @@ public partial class MainWindow
 
                 var typeDir = System.IO.Path.Combine(tempDir, type);
                 if (!Directory.Exists(typeDir) || Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length == 0)
-                {
-                    Log.AppendText($"[Transfer] No {type} files to push to iPhone.\n");
                     continue;
-                }
 
-                SetTransferStatus($"Pushing {type} to iPhone...");
-                Log.AppendText($"[Transfer] Pushing {type} to iPhone...\n");
-
-                // Try ifuse for direct file access
-                var ifuse = FindIdeviceTool("ifuse");
-                if (ifuse != null && type is "photos" or "videos" or "music" or "documents")
-                {
-                    var mountPoint = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_iphone_mount");
-                    Directory.CreateDirectory(mountPoint);
-                    var mountInfo = new ProcessStartInfo(ifuse)
-                    {
-                        UseShellExecute = false, CreateNoWindow = true,
-                        RedirectStandardOutput = true, RedirectStandardError = true
-                    };
-                    mountInfo.ArgumentList.Add("--documents");
-                    mountInfo.ArgumentList.Add(mountPoint);
-                    using var mp = Process.Start(mountInfo);
-                    if (mp != null)
-                    {
-                        await mp.WaitForExitAsync(ct);
-                        if (mp.ExitCode == 0)
-                        {
-                            foreach (var file in Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories))
-                            {
-                                var dest = System.IO.Path.Combine(mountPoint, System.IO.Path.GetFileName(file));
-                                File.Copy(file, dest, true);
-                            }
-                            Log.AppendText($"[Transfer] {type} copied to iPhone via AFC.\n");
-                            continue;
-                        }
-                    }
-                }
-
-                Log.AppendText($"[Transfer] {type} files saved to: {typeDir}\n");
-                Log.AppendText("[Transfer] Import manually to iPhone via iTunes/Finder or AirDrop.\n");
+                SetTransferStatus($"\u062c\u0627\u0631\u064a \u0646\u0642\u0644 {type} \u0644\u0644\u0627\u064a\u0641\u0648\u0646...");
+                await PushToIPhone(typeDir, type, ct);
             }
 
-            SetTransferStatus("النقل تم! / Transfer complete!");
-            Log.AppendText("[Transfer] Data transfer finished.\n");
+            SetTransferStatus("\u0627\u0644\u0646\u0642\u0644 \u062a\u0645! / Transfer complete!");
+            return true;
+        }
+        finally { }
+    }
+
+    private async Task<bool> TransferAndroidToAndroid(DetectedDevice src, DetectedDevice tgt, List<string> types, CancellationToken ct)
+    {
+        Log.AppendText($"[Transfer] {src.Name} \u2192 {tgt.Name}\n");
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_" + DateTime.Now.Ticks);
+        Directory.CreateDirectory(tempDir);
+
+        int totalSteps = types.Count * 2;
+        int currentStep = 0;
+
+        try
+        {
+            // Pull from source Android
+            foreach (var type in types)
+            {
+                ct.ThrowIfCancellationRequested();
+                currentStep++;
+                UpdateTransferProgress(currentStep, totalSteps);
+
+                var typeDir = System.IO.Path.Combine(tempDir, type);
+                Directory.CreateDirectory(typeDir);
+
+                SetTransferStatus($"\u062c\u0627\u0631\u064a \u0633\u062d\u0628 {type} \u0645\u0646 {src.Name}...");
+                await PullFromAndroid(src.Id, typeDir, type, ct);
+            }
+
+            // Push to target Android
+            foreach (var type in types)
+            {
+                ct.ThrowIfCancellationRequested();
+                currentStep++;
+                UpdateTransferProgress(currentStep, totalSteps);
+
+                var typeDir = System.IO.Path.Combine(tempDir, type);
+                if (!Directory.Exists(typeDir) || Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length == 0)
+                    continue;
+
+                await PushToAndroid(tgt.Id, typeDir, type, ct);
+            }
+
+            SetTransferStatus("\u0627\u0644\u0646\u0642\u0644 \u062a\u0645 \u0628\u0646\u062c\u0627\u062d! / Transfer complete!");
             return true;
         }
         finally
         {
-            // Don't delete temp dir for Android→iPhone since user may need files
+            try { Directory.Delete(tempDir, true); } catch { }
         }
+    }
+
+    private async Task<bool> TransferIPhoneToIPhone(DetectedDevice src, DetectedDevice tgt, List<string> types, CancellationToken ct)
+    {
+        Log.AppendText($"[Transfer] {src.Name} \u2192 {tgt.Name}\n");
+
+        var backupTool = FindIdeviceTool("idevicebackup2");
+        if (backupTool == null)
+        {
+            Log.AppendText("[Transfer] idevicebackup2 not found.\n");
+            SetTransferStatus("idevicebackup2 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f.");
+            return false;
+        }
+
+        var backupDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_i2i_backup_" + DateTime.Now.Ticks);
+        Directory.CreateDirectory(backupDir);
+
+        // Backup source
+        SetTransferStatus($"\u062c\u0627\u0631\u064a \u0639\u0645\u0644 \u0646\u0633\u062e\u0629 \u0627\u062d\u062a\u064a\u0627\u0637\u064a\u0629 \u0645\u0646 {src.Name}...");
+        Log.AppendText("[Transfer] Creating full backup...\n");
+        UpdateTransferProgress(1, 3);
+
+        var bInfo = new ProcessStartInfo(backupTool)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        bInfo.ArgumentList.Add("-u");
+        bInfo.ArgumentList.Add(src.Id);
+        bInfo.ArgumentList.Add("backup");
+        bInfo.ArgumentList.Add("--full");
+        bInfo.ArgumentList.Add(backupDir);
+
+        using (var bp = Process.Start(bInfo))
+        {
+            if (bp != null)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+                try { await bp.WaitForExitAsync(linked.Token); }
+                catch { try { bp.Kill(); } catch { } }
+                if (bp.ExitCode != 0)
+                {
+                    var err = await bp.StandardError.ReadToEndAsync();
+                    Log.AppendText($"[Transfer] Backup failed: {err}\n");
+                    return false;
+                }
+            }
+        }
+
+        Log.AppendText("[Transfer] Backup complete. Restoring...\n");
+        UpdateTransferProgress(2, 3);
+        SetTransferStatus($"\u062c\u0627\u0631\u064a \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0639\u0644\u0649 {tgt.Name}...");
+
+        var rInfo = new ProcessStartInfo(backupTool)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        rInfo.ArgumentList.Add("-u");
+        rInfo.ArgumentList.Add(tgt.Id);
+        rInfo.ArgumentList.Add("restore");
+        rInfo.ArgumentList.Add("--system");
+        rInfo.ArgumentList.Add("--reboot");
+        rInfo.ArgumentList.Add(backupDir);
+
+        using (var rp = Process.Start(rInfo))
+        {
+            if (rp != null)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+                try { await rp.WaitForExitAsync(linked.Token); }
+                catch { try { rp.Kill(); } catch { } }
+                if (rp.ExitCode != 0)
+                {
+                    Log.AppendText("[Transfer] Restore failed.\n");
+                    return false;
+                }
+            }
+        }
+
+        UpdateTransferProgress(3, 3);
+        Log.AppendText("[Transfer] iPhone \u2192 iPhone complete! Target will reboot.\n");
+        SetTransferStatus("\u062a\u0645 \u0627\u0644\u0646\u0642\u0644 \u0628\u0646\u062c\u0627\u062d! / Transfer complete!");
+        return true;
+    }
+
+    // Shared: pull data from an Android device to local temp folder
+    private async Task PullFromAndroid(string serial, string typeDir, string type, CancellationToken ct)
+    {
+        Log.AppendText($"[Transfer] Pulling {type} from Android ({serial})...\n");
+
+        if (type == "contacts")
+        {
+            // Export contacts as vCard via storage
+            await RunAdbOutput("-s", serial, "shell",
+                "content", "query", "--uri", "content://com.android.contacts/contacts",
+                "--projection", "display_name");
+            var vcfPath = System.IO.Path.Combine(typeDir, "contacts.vcf");
+            await RunAdbOutput("-s", serial, "pull", "/sdcard/Download/contacts_export.vcf", vcfPath);
+        }
+        else
+        {
+            string[] paths = type switch
+            {
+                "photos" => ["/sdcard/DCIM/Camera/"],
+                "videos" => ["/sdcard/DCIM/Camera/"],
+                "whatsapp" => ["/sdcard/Android/media/com.whatsapp/WhatsApp/", "/sdcard/WhatsApp/"],
+                "music" => ["/sdcard/Music/"],
+                "documents" => ["/sdcard/Documents/", "/sdcard/Download/"],
+                _ => []
+            };
+
+            foreach (var path in paths)
+                await RunAdbOutput("-s", serial, "pull", path, typeDir);
+        }
+
+        var count = Directory.Exists(typeDir) ? Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories).Length : 0;
+        Log.AppendText($"[Transfer] Pulled {count} {type} files.\n");
+    }
+
+    // Shared: push data to an Android device with auto-install
+    private async Task PushToAndroid(string serial, string typeDir, string type, CancellationToken ct)
+    {
+        string dest = type switch
+        {
+            "photos" => "/sdcard/DCIM/Transfer/",
+            "videos" => "/sdcard/DCIM/Transfer/",
+            "contacts" => "/sdcard/Download/",
+            "whatsapp" => "/sdcard/Download/WhatsApp_Backup/",
+            "music" => "/sdcard/Music/Transfer/",
+            "documents" => "/sdcard/Download/Transfer/",
+            _ => "/sdcard/Download/"
+        };
+
+        SetTransferStatus($"\u062c\u0627\u0631\u064a \u0646\u0642\u0644 {type} \u0644\u0644\u0627\u0646\u062f\u0631\u0648\u064a\u062f...");
+        Log.AppendText($"[Transfer] Pushing {type} to Android ({dest})...\n");
+
+        await RunAdbOutput("-s", serial, "shell", "mkdir", "-p", dest);
+
+        foreach (var file in Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories))
+        {
+            ct.ThrowIfCancellationRequested();
+            await RunAdbOutput("-s", serial, "push", file, dest + System.IO.Path.GetFileName(file));
+        }
+
+        // Auto-install: media scan for gallery
+        if (type is "photos" or "videos" or "music")
+        {
+            await RunAdbOutput("-s", serial, "shell",
+                "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                "-d", $"file://{dest}");
+            await RunAdbOutput("-s", serial, "shell",
+                "am", "broadcast", "-a", "android.intent.action.MEDIA_MOUNTED",
+                "--ez", "read-only", "false", "-d", "file:///sdcard");
+        }
+
+        // Auto-install: import contacts
+        if (type == "contacts")
+        {
+            foreach (var vcf in Directory.GetFiles(typeDir, "*.vcf"))
+            {
+                var destVcf = dest + System.IO.Path.GetFileName(vcf);
+                await RunAdbOutput("-s", serial, "shell",
+                    "am", "start", "-a", "android.intent.action.VIEW",
+                    "-d", $"file://{destVcf}", "-t", "text/x-vcard");
+            }
+        }
+
+        Log.AppendText($"[Transfer] {type} \u062a\u0645 \u0646\u0642\u0644\u0647 \u0648\u062a\u062b\u0628\u064a\u062a\u0647.\n");
+    }
+
+    // Shared: push to iPhone via AFC
+    private async Task PushToIPhone(string typeDir, string type, CancellationToken ct)
+    {
+        Log.AppendText($"[Transfer] Pushing {type} to iPhone...\n");
+
+        var ifuse = FindIdeviceTool("ifuse");
+        if (ifuse != null && type is "photos" or "videos" or "music" or "documents")
+        {
+            var mountPoint = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_iphone_mount");
+            Directory.CreateDirectory(mountPoint);
+            var mountInfo = new ProcessStartInfo(ifuse)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            mountInfo.ArgumentList.Add("--documents");
+            mountInfo.ArgumentList.Add(mountPoint);
+            using var mp = Process.Start(mountInfo);
+            if (mp != null)
+            {
+                await mp.WaitForExitAsync(ct);
+                if (mp.ExitCode == 0)
+                {
+                    foreach (var file in Directory.GetFiles(typeDir, "*", SearchOption.AllDirectories))
+                    {
+                        var dest = System.IO.Path.Combine(mountPoint, System.IO.Path.GetFileName(file));
+                        File.Copy(file, dest, true);
+                    }
+                    Log.AppendText($"[Transfer] {type} copied to iPhone via AFC.\n");
+                    return;
+                }
+            }
+        }
+
+        Log.AppendText($"[Transfer] {type} files saved locally. Import via iTunes/Finder.\n");
     }
 
     private async Task ExtractIPhoneMedia(string destDir, string type, CancellationToken ct)
     {
-        // Try ifuse first for direct access
         var ifuse = FindIdeviceTool("ifuse");
         if (ifuse != null)
         {
@@ -627,29 +873,21 @@ public partial class MainWindow
                         };
 
                         foreach (var ext in extensions)
-                        {
                             foreach (var file in Directory.GetFiles(searchDir, ext, SearchOption.AllDirectories).Take(500))
                             {
                                 ct.ThrowIfCancellationRequested();
-                                var dest = System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(file));
-                                File.Copy(file, dest, true);
+                                File.Copy(file, System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(file)), true);
                             }
-                        }
                     }
                     return;
                 }
             }
         }
 
-        // Fallback: use backup
         var backupTool = FindIdeviceTool("idevicebackup2");
-        if (backupTool == null)
-        {
-            Log.AppendText($"[Transfer] No tools available for iPhone {type} extraction.\n");
-            return;
-        }
+        if (backupTool == null) return;
 
-        Log.AppendText($"[Transfer] Using backup to extract {type}. This may take time...\n");
+        Log.AppendText($"[Transfer] Using backup for {type}...\n");
         var backupDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_backup");
         Directory.CreateDirectory(backupDir);
         var bInfo = new ProcessStartInfo(backupTool)
@@ -673,11 +911,7 @@ public partial class MainWindow
     private async Task ExtractIPhoneContacts(string destDir, CancellationToken ct)
     {
         var backupTool = FindIdeviceTool("idevicebackup2");
-        if (backupTool == null)
-        {
-            Log.AppendText("[Transfer] Cannot extract contacts without idevicebackup2.\n");
-            return;
-        }
+        if (backupTool == null) return;
 
         var backupDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_backup");
         if (!Directory.Exists(backupDir))
@@ -701,7 +935,6 @@ public partial class MainWindow
             }
         }
 
-        // Read contacts from backup and export as vCard
         var deviceDir = Directory.GetDirectories(backupDir).FirstOrDefault();
         if (deviceDir == null) return;
 
@@ -721,21 +954,15 @@ public partial class MainWindow
                     writer.WriteLine($"EMAIL:{email}");
                 writer.WriteLine("END:VCARD");
             }
-            Log.AppendText($"[Transfer] Exported {contacts.Count} contacts to vCard.\n");
+            Log.AppendText($"[Transfer] Exported {contacts.Count} contacts.\n");
         }
     }
 
     private async Task ExtractIPhoneWhatsApp(string destDir, CancellationToken ct)
     {
-        // WhatsApp data in iOS backup: ChatStorage.sqlite
         var backupTool = FindIdeviceTool("idevicebackup2");
-        if (backupTool == null)
-        {
-            Log.AppendText("[Transfer] Cannot extract WhatsApp without idevicebackup2.\n");
-            return;
-        }
+        if (backupTool == null) return;
 
-        Log.AppendText("[Transfer] WhatsApp extraction requires a full backup...\n");
         var backupDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alalmie_transfer_backup");
         if (!Directory.Exists(backupDir))
         {
@@ -758,21 +985,15 @@ public partial class MainWindow
             }
         }
 
-        // Find WhatsApp files in backup
         var deviceDir = Directory.GetDirectories(backupDir).FirstOrDefault();
         if (deviceDir != null)
         {
-            // WhatsApp ChatStorage hash: 7c7fba66680ef796b916b067077cc246adacf01d
             var waHash = "7c7fba66680ef796b916b067077cc246adacf01d";
             var waPath = System.IO.Path.Combine(deviceDir, waHash[..2], waHash);
             if (File.Exists(waPath))
             {
                 File.Copy(waPath, System.IO.Path.Combine(destDir, "ChatStorage.sqlite"), true);
                 Log.AppendText("[Transfer] WhatsApp database extracted.\n");
-            }
-            else
-            {
-                Log.AppendText("[Transfer] WhatsApp database not found in backup.\n");
             }
         }
     }
@@ -781,8 +1002,7 @@ public partial class MainWindow
     {
         try
         {
-            var adbPath = "adb";
-            var info = new ProcessStartInfo(adbPath)
+            var info = new ProcessStartInfo("adb")
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
@@ -807,238 +1027,5 @@ public partial class MainWindow
     {
         if (transferProgress != null)
             transferProgress.Value = (double)current / total * 100;
-    }
-
-    private async Task<bool> TransferIPhoneToIPhone(List<string> types, CancellationToken ct)
-    {
-        var ideviceinfo = FindIdeviceTool("ideviceinfo");
-        var backupTool = FindIdeviceTool("idevicebackup2");
-        if (ideviceinfo == null || backupTool == null)
-        {
-            Log.AppendText("[Transfer] libimobiledevice tools not found (ideviceinfo, idevicebackup2).\n");
-            SetTransferStatus("أدوات libimobiledevice غير موجودة.");
-            return false;
-        }
-
-        // For iPhone→iPhone, the best approach is full backup/restore
-        // which puts everything in its correct place automatically
-        SetTransferStatus("جاري فحص أجهزة الايفون المتصلة...");
-
-        // List all connected iOS devices using idevice_id
-        var ideviceId = FindIdeviceTool("idevice_id");
-        var listTool = ideviceId ?? ideviceinfo;
-        var listArgs = ideviceId != null ? "-l" : "-k UniqueDeviceID";
-        var devListOutput = await RunToolOutput(listTool, "-l");
-        var deviceUdids = devListOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(l => l.Length > 10).ToList();
-
-        if (deviceUdids.Count < 2)
-        {
-            // If only one device, use backup then ask to connect target
-            if (deviceUdids.Count == 1)
-            {
-                Log.AppendText($"[Transfer] One iPhone detected: {deviceUdids[0]}\n");
-                Log.AppendText("[Transfer] Will backup this device first, then restore to the second.\n");
-                SetTransferStatus("جاري عمل نسخة احتياطية من الايفون المصدر...");
-
-                var sourceUdid = deviceUdids[0].Trim();
-                var backupDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-                    "alalmie_i2i_backup_" + DateTime.Now.Ticks);
-                Directory.CreateDirectory(backupDir);
-
-                // Create backup from source
-                Log.AppendText("[Transfer] Creating full backup (this may take several minutes)...\n");
-                UpdateTransferProgress(1, 4);
-
-                var bInfo = new ProcessStartInfo(backupTool)
-                {
-                    UseShellExecute = false, CreateNoWindow = true,
-                    RedirectStandardOutput = true, RedirectStandardError = true
-                };
-                bInfo.ArgumentList.Add("-u");
-                bInfo.ArgumentList.Add(sourceUdid);
-                bInfo.ArgumentList.Add("backup");
-                bInfo.ArgumentList.Add("--full");
-                bInfo.ArgumentList.Add(backupDir);
-
-                using (var bp = Process.Start(bInfo))
-                {
-                    if (bp != null)
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-                        try { await bp.WaitForExitAsync(linked.Token); }
-                        catch { try { bp.Kill(); } catch { } }
-
-                        if (bp.ExitCode != 0)
-                        {
-                            var err = await bp.StandardError.ReadToEndAsync();
-                            Log.AppendText($"[Transfer] Backup failed: {err}\n");
-                            SetTransferStatus("فشل عمل النسخة الاحتياطية.");
-                            return false;
-                        }
-                    }
-                }
-
-                Log.AppendText("[Transfer] Backup complete.\n");
-                UpdateTransferProgress(2, 4);
-
-                // Ask user to connect target device
-                SetTransferStatus("وصّل الايفون الهدف الآن واضغط OK / Connect target iPhone and press OK");
-                if (MessageBox.Show(Application.Current.MainWindow,
-                    "النسخة الاحتياطية جاهزة!\n\nافصل الايفون المصدر ووصّل الايفون الهدف.\nثم اضغط OK.\n\n" +
-                    "Backup complete! Disconnect source iPhone, connect target iPhone, then press OK.",
-                    "iPhone → iPhone Transfer", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
-                {
-                    SetTransferStatus("تم الإلغاء.");
-                    return false;
-                }
-
-                // Wait a moment for device detection
-                await Task.Delay(2000, ct);
-
-                // Check target device
-                var targetUdid = await RunToolOutput(ideviceinfo, "-k", "UniqueDeviceID");
-                if (string.IsNullOrWhiteSpace(targetUdid))
-                {
-                    Log.AppendText("[Transfer] Target iPhone not detected.\n");
-                    SetTransferStatus("الايفون الهدف غير متصل.");
-                    return false;
-                }
-                targetUdid = targetUdid.Trim();
-                Log.AppendText($"[Transfer] Target iPhone: {targetUdid}\n");
-                UpdateTransferProgress(3, 4);
-
-                // Restore backup to target
-                SetTransferStatus("جاري استعادة البيانات على الايفون الهدف...");
-                Log.AppendText("[Transfer] Restoring backup to target iPhone...\n");
-
-                var rInfo = new ProcessStartInfo(backupTool)
-                {
-                    UseShellExecute = false, CreateNoWindow = true,
-                    RedirectStandardOutput = true, RedirectStandardError = true
-                };
-                rInfo.ArgumentList.Add("-u");
-                rInfo.ArgumentList.Add(targetUdid);
-                rInfo.ArgumentList.Add("restore");
-                rInfo.ArgumentList.Add("--system");
-                rInfo.ArgumentList.Add("--reboot");
-                rInfo.ArgumentList.Add(backupDir);
-
-                using (var rp = Process.Start(rInfo))
-                {
-                    if (rp != null)
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-                        try { await rp.WaitForExitAsync(linked.Token); }
-                        catch { try { rp.Kill(); } catch { } }
-
-                        if (rp.ExitCode != 0)
-                        {
-                            var err = await rp.StandardError.ReadToEndAsync();
-                            Log.AppendText($"[Transfer] Restore failed: {err}\n");
-                            SetTransferStatus("فشل الاستعادة.");
-                            return false;
-                        }
-                    }
-                }
-
-                UpdateTransferProgress(4, 4);
-                Log.AppendText("[Transfer] Restore complete! iPhone will reboot.\n");
-                SetTransferStatus("تم النقل بنجاح! الايفون سيعيد التشغيل. / Transfer complete!");
-                return true;
-            }
-            else
-            {
-                Log.AppendText("[Transfer] No iPhone detected.\n");
-                SetTransferStatus("لا يوجد ايفون متصل.");
-                return false;
-            }
-        }
-
-        // Two iPhones connected simultaneously
-        var srcUdid = deviceUdids[0].Trim();
-        var dstUdid = deviceUdids[1].Trim();
-        Log.AppendText($"[Transfer] Source iPhone: {srcUdid}\n");
-        Log.AppendText($"[Transfer] Target iPhone: {dstUdid}\n");
-        SetTransferStatus("جاري عمل نسخة احتياطية من الايفون المصدر...");
-
-        var bkDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-            "alalmie_i2i_backup_" + DateTime.Now.Ticks);
-        Directory.CreateDirectory(bkDir);
-
-        // Backup source
-        Log.AppendText("[Transfer] Creating backup from source iPhone...\n");
-        UpdateTransferProgress(1, 3);
-
-        var bkInfo = new ProcessStartInfo(backupTool)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        bkInfo.ArgumentList.Add("-u");
-        bkInfo.ArgumentList.Add(srcUdid);
-        bkInfo.ArgumentList.Add("backup");
-        bkInfo.ArgumentList.Add("--full");
-        bkInfo.ArgumentList.Add(bkDir);
-
-        using (var bp2 = Process.Start(bkInfo))
-        {
-            if (bp2 != null)
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-                try { await bp2.WaitForExitAsync(linked.Token); }
-                catch { try { bp2.Kill(); } catch { } }
-
-                if (bp2.ExitCode != 0)
-                {
-                    Log.AppendText("[Transfer] Backup failed.\n");
-                    SetTransferStatus("فشل عمل النسخة الاحتياطية.");
-                    return false;
-                }
-            }
-        }
-
-        Log.AppendText("[Transfer] Backup complete. Restoring to target...\n");
-        UpdateTransferProgress(2, 3);
-        SetTransferStatus("جاري استعادة البيانات على الايفون الهدف...");
-
-        // Restore to target
-        var rsInfo = new ProcessStartInfo(backupTool)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        rsInfo.ArgumentList.Add("-u");
-        rsInfo.ArgumentList.Add(dstUdid);
-        rsInfo.ArgumentList.Add("restore");
-        rsInfo.ArgumentList.Add("--system");
-        rsInfo.ArgumentList.Add("--reboot");
-        rsInfo.ArgumentList.Add(bkDir);
-
-        using (var rp2 = Process.Start(rsInfo))
-        {
-            if (rp2 != null)
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-                try { await rp2.WaitForExitAsync(linked.Token); }
-                catch { try { rp2.Kill(); } catch { } }
-
-                if (rp2.ExitCode != 0)
-                {
-                    Log.AppendText("[Transfer] Restore failed.\n");
-                    SetTransferStatus("فشل الاستعادة.");
-                    return false;
-                }
-            }
-        }
-
-        UpdateTransferProgress(3, 3);
-        Log.AppendText("[Transfer] iPhone → iPhone transfer complete! Target will reboot.\n");
-        SetTransferStatus("تم نقل البيانات بنجاح! / Transfer complete!");
-        return true;
     }
 }
