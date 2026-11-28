@@ -1,0 +1,16 @@
+{
+  "changes": [
+    {
+      "section": "Samsung ODIN",
+      "kind": "Added",
+      "en": "Flash now writes the files selected in the BL, AP, CP, CSC and USERDATA slots directly to the phone in Download Mode, with no file picker and no external program (Samloader is no longer used). Each .tar.md5 is MD5-checked, LZ4 images are decompressed on the fly, every file is matched to the phone's own PIT, and the phone restarts when done. Tested only against a simulated phone; physical flashing has not yet been tested.",
+      "ar": "زر Flash بقى يفلّش الملفات المختارة في خانات BL وAP وCP وCSC وUSERDATA على الهاتف مباشرة في Download Mode، من غير نافذة اختيار ملف ومن غير أي برنامج خارجي (Samloader اتشال). كل ملف .tar.md5 بيتفحص MD5، وملفات LZ4 بتتفك أثناء الإرسال، وكل ملف بيتطابق مع جدول PIT بتاع الهاتف نفسه، والهاتف بيعيد التشغيل في الآخر. اتجرب على هاتف افتراضي (محاكاة) بس؛ التفليش الفعلي على هاتف حقيقي لم يُختبر بعد."
+    },
+    {
+      "section": "Samsung ODIN",
+      "kind": "Improved",
+      "en": "Flash refuses firmware whose files have no partition in the phone's PIT before anything is written, and the progress bar shows the overall percentage.",
+      "ar": "زر Flash بيرفض أي Firmware فيها ملفات مالهاش partition في PIT الهاتف قبل ما يكتب أي حاجة، وشريط التقدم بيعرض النسبة الكلية."
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+Release notes policy
+
+For every new build commit, replace docs/update-notes.json with ONLY the changes introduced by that release. Group by affected section (Infinix, OPPO, MediaTek, Updater, etc.). Each entry must have section, kind (Added, Improved, Fixed, Supported), en and ar. Describe actual implemented functions and explicit limitations; never list untested support as verified. Do not append earlier releases. Commit notes with the code in the same commit. The CI build rejects a release commit that does not change the notes file. The installed app reads its own notes offline; the update dialog reads the target commit's small notes file, not past history.

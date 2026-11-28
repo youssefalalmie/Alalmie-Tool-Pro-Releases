@@ -1,0 +1,12 @@
+# Prototype release gates
+- Build on Windows using .NET 10 SDK and build.ps1.
+- Install official Android platform-tools separately.
+- Test ADB authorized, unauthorized, offline, multiple devices.
+- Test Fastboot on a supported device.
+- Test USB inventory and SQLite persistence.
+- Compare firmware SHA-256 against a trusted vendor checksum.
+- Test reboot confirmation and log export.
+- Review logs for device identifiers before sharing.
+- Chipset service engines require documented vendor interfaces and authorized test hardware.
+- Commercial licensing requires a backend, authentication, server-side entitlement checks and secure key management. Do not distribute as a paid release until implemented and tested.
+- Samsung ODIN flashing (Flash button) is implemented but has only been tested against a simulated phone. Test on an authorized Samsung phone in Download Mode before claiming support.
