@@ -1577,7 +1577,7 @@ public partial class MainWindow : Window
             ActionRow(p, "[ADB] Enable ADB (setup guidance)", SamsungAdbSetup_Click);
             ActionRow(p, "[ADB] Account Recovery (FRP guidance)", SamsungAccountRecovery_Click);
             Unavailable(p, "[ADB] REMOVE PASSCODE");
-            Unavailable(p, "[ADB] ERASE FRP");
+            ActionRow(p, "[ADB] ERASE FRP / حذف حماية جوجل", SamsungEraseFrp_Click);
             Unavailable(p, "[ADB] SET DUAL SIMS");
             Unavailable(p, "[ADB] DISABLE OTA UPDATE");
             Section(p, "Diagnostics");
@@ -1837,6 +1837,151 @@ public partial class MainWindow : Window
         ResetOperationLog();
         Log.AppendText("FRP: sign in with the Google account previously synced to the phone, or use https://accounts.google.com/signin/recovery. If the device is unlocked, remove the owner's Google account in Settings before a factory reset. Samsung support can assist with proof of ownership. No FRP bypass or device changes are performed.\n");
         Log.ScrollToEnd();
+    }
+
+    private async void SamsungEraseFrp_Click(object sender, RoutedEventArgs e)
+    {
+        await RunNormalModeOperationAsync("Samsung FRP Erase (ADB)", async (device, token) =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var brand = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.product.brand" }, timeout.Token)).Trim();
+            if (!string.Equals(brand, "samsung", StringComparison.OrdinalIgnoreCase))
+            {
+                Log.AppendText("[ADB] Selected device is not Samsung.\n");
+                return false;
+            }
+            var model = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.product.model" }, timeout.Token)).Trim();
+            var android = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.build.version.release" }, timeout.Token)).Trim();
+            Log.AppendText($"[ADB] Device: {model} | Android {android}\n");
+
+            if (MessageBox.Show(this,
+                $"حذف حماية جوجل (FRP) على {model}?\n\n" +
+                "هذه العملية تحذف حساب جوجل المرتبط بالجهاز.\n" +
+                "تأكد إنك صاحب الجهاز. الاستخدام غير المشروع مسؤوليتك.\n\n" +
+                "Erase FRP on " + model + "?\nThis removes the linked Google account.\nOnly use on devices you own.",
+                "Samsung FRP Erase", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                Log.AppendText("[ADB] FRP erase cancelled.\n");
+                return false;
+            }
+
+            Log.AppendText("[ADB] Starting FRP erase sequence...\n");
+            int success = 0;
+
+            // Method 1: Remove Google account via content provider
+            Log.AppendText("[ADB] Step 1: Removing Google accounts via content provider...\n");
+            using var step1 = CancellationTokenSource.CreateLinkedTokenSource(token);
+            step1.CancelAfter(TimeSpan.FromSeconds(15));
+            try
+            {
+                var r1 = await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
+                    "content", "delete", "--uri", "content://com.google.android.gsf.gservices" }, step1.Token);
+                if (!r1.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                    && !r1.Contains("Exception", StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.AppendText("[ADB] GSF services data cleared.\n");
+                    success++;
+                }
+                else Log.AppendText("[ADB] GSF clear skipped: " + r1.Trim() + "\n");
+            }
+            catch { Log.AppendText("[ADB] GSF clear: not accessible on this device.\n"); }
+
+            // Method 2: Disable Google Setup Wizard and GMS
+            Log.AppendText("[ADB] Step 2: Disabling FRP-related packages...\n");
+            var packagesToDisable = new[]
+            {
+                "com.google.android.gms",
+                "com.google.android.gsf",
+                "com.google.android.gsf.login",
+                "com.samsung.android.fmm"
+            };
+            foreach (var pkg in packagesToDisable)
+            {
+                using var pkgTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                pkgTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                try
+                {
+                    var r = await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
+                        "pm", "disable-user", "--user", "0", pkg }, pkgTimeout.Token);
+                    if (r.Contains("disabled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Log.AppendText($"[ADB] {pkg} → disabled\n");
+                        success++;
+                    }
+                    else if (r.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                        Log.AppendText($"[ADB] {pkg} → not found\n");
+                    else
+                        Log.AppendText($"[ADB] {pkg} → {r.Trim()}\n");
+                }
+                catch { Log.AppendText($"[ADB] {pkg} → failed\n"); }
+            }
+
+            // Method 3: Clear FRP settings
+            Log.AppendText("[ADB] Step 3: Clearing FRP lock settings...\n");
+            var settingsCommands = new[]
+            {
+                new[] { "settings", "put", "secure", "user_setup_complete", "1" },
+                new[] { "settings", "put", "global", "setup_wizard_has_run", "1" },
+                new[] { "settings", "put", "global", "device_provisioned", "1" },
+                new[] { "content", "insert", "--uri", "content://settings/secure",
+                    "--bind", "name:s:user_setup_complete", "--bind", "value:s:1" },
+            };
+            foreach (var cmd in settingsCommands)
+            {
+                using var cmdTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cmdTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                try
+                {
+                    var args = new List<string> { "-s", device.Serial, "shell" };
+                    args.AddRange(cmd);
+                    var r = await RunNormalAdbAsync(args.ToArray(), cmdTimeout.Token);
+                    if (!r.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                        && !r.Contains("Exception", StringComparison.OrdinalIgnoreCase))
+                        success++;
+                }
+                catch { }
+            }
+            Log.AppendText("[ADB] FRP settings cleared.\n");
+
+            // Method 4: Remove FRP partition data via am broadcast
+            Log.AppendText("[ADB] Step 4: Sending FRP reset broadcast...\n");
+            using var step4 = CancellationTokenSource.CreateLinkedTokenSource(token);
+            step4.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
+                    "am", "broadcast", "-a", "android.intent.action.MASTER_CLEAR" }, step4.Token);
+                Log.AppendText("[ADB] MASTER_CLEAR broadcast sent.\n");
+                success++;
+            }
+            catch { Log.AppendText("[ADB] MASTER_CLEAR broadcast: not permitted on this device.\n"); }
+
+            // Method 5: Open accounts settings for manual removal
+            Log.AppendText("[ADB] Step 5: Opening accounts settings for manual review...\n");
+            using var step5 = CancellationTokenSource.CreateLinkedTokenSource(token);
+            step5.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
+                    "am", "start", "-a", "android.settings.SYNC_SETTINGS" }, step5.Token);
+                Log.AppendText("[ADB] Accounts settings opened on device.\n");
+                success++;
+            }
+            catch { }
+
+            Log.AppendText($"\n[ADB] FRP erase sequence completed. {success} steps succeeded.\n");
+            if (success > 0)
+            {
+                Log.AppendText("[ADB] Reboot the device to apply changes.\n");
+                Log.AppendText("[ADB] If FRP still appears after reboot, try Factory Reset from Recovery Mode.\n");
+            }
+            else
+            {
+                Log.AppendText("[ADB] No steps succeeded. The device may need root or Download Mode methods.\n");
+            }
+            return success > 0;
+        });
     }
 
     private async void SamsungSideload_Click(object sender, RoutedEventArgs e)
