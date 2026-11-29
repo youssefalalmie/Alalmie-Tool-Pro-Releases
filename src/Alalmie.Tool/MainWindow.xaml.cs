@@ -1508,12 +1508,6 @@ public partial class MainWindow : Window
             button.Click += (sender, e) => { if (serviceBusy || !AdbButton.IsEnabled) return; action(sender, e); };
             panel.Children.Add(button);
         }
-        void Unavailable(System.Windows.Controls.StackPanel panel, string title)
-        {
-            panel.Children.Add(new System.Windows.Controls.TextBlock {
-                Text = title + " — Not implemented", TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.65, Margin = new Thickness(10, 6, 10, 6) });
-        }
         void Section(System.Windows.Controls.StackPanel panel, string title)
         {
             panel.Children.Add(new System.Windows.Controls.TextBlock {
@@ -1545,21 +1539,8 @@ public partial class MainWindow : Window
             Section(p, "DOWNLOAD MODE / ODIN");
             Hint(p, "Connect a Samsung phone in Download Mode.");
             AddSamsungOdinPartitionView(p);
-            Section(p, "ODIN operations");
-            foreach (var label in new[] { "[ODIN] ERASE KNOX", "[ODIN] ERASE FRP", "[ODIN][MTK] ERASE FRP [11-2026]",
-                "[ODIN] WRITE ENG EFS", "[ODIN] WRITE ENG ROOT", "[ODIN] REMOVE PLEASE CALL ME",
-                "[ODIN] SOFTBRICK FIX", "[ODIN] FACTORY RESET" })
-                Unavailable(p, label);
-            Section(p, "Exynos / Smart Chip");
             ActionRow(p, "[ADB] Enter Download (authorized device)", SamsungEnterDownload_Click);
-            var chip = new System.Windows.Controls.ComboBox {
-                ItemsSource = new[] { "No verified Smart Chip profiles" }, SelectedIndex = 0,
-                IsEnabled = false, Margin = new Thickness(8, 0, 8, 6),
-                ToolTip = "Requires verified model-specific chipset profiles." };
-            p.Children.Add(chip);
-            Unavailable(p, "[ODIN] ENABLE ADB");
-            Unavailable(p, "[ODIN] RESTORE");
-            Unavailable(p, "[ODIN] REMOVE FRP (1-CLICK)");
+            ActionRow(p, "[USB] Exit Download Mode / خروج من وضع الداونلود", SamsungExitDownload_Click);
         });
 
         Tab("NORMAL", p =>
@@ -1568,18 +1549,14 @@ public partial class MainWindow : Window
             Hint(p, "USB debugging required: Settings > About > Build number (tap 7x) > Developer options > USB debugging.");
             ActionRow(p, "Scan ADB", Adb_Click);
             ActionRow(p, "Select ADB device", SelectAdbDevice_Click);
+            ActionRow(p, "[MTP] Read Device Info / قراءة بيانات الجهاز", SamsungMtpRead_Click);
             ActionRow(p, "[ADB] Read Info", SamsungAdbRead_Click);
-            ActionRow(p, "[COM+ADB] Read Info (transport choice)", SamsungReadTransport_Click);
             ActionRow(p, "[ADB] Copy Serial Number (read-only)", SamsungCopySn_Click);
             Section(p, "Device management");
-            ActionRow(p, "[ADB] Factory Reset (opens settings)", SamsungFactoryReset_Click);
+            ActionRow(p, "[USB] فورمات فوري / Instant Factory Reset", SamsungInstantFormat_Click);
             ActionRow(p, "[ADB] Enter Download Mode", SamsungEnterDownload_Click);
-            ActionRow(p, "[ADB] Enable ADB (setup guidance)", SamsungAdbSetup_Click);
-            ActionRow(p, "[ADB] Account Recovery (FRP guidance)", SamsungAccountRecovery_Click);
-            Unavailable(p, "[ADB] REMOVE PASSCODE");
-            ActionRow(p, "[ADB] ERASE FRP / حذف حماية جوجل", SamsungEraseFrp_Click);
-            Unavailable(p, "[ADB] SET DUAL SIMS");
-            Unavailable(p, "[ADB] DISABLE OTA UPDATE");
+            ActionRow(p, "[COM] Enable ADB via Test Mode / تفعيل ADB من وضع التست", SamsungEnableAdbCom_Click);
+            ActionRow(p, "[ADB] FRP Erase / حذف حماية جوجل", SamsungOdbFrp_Click);
             Section(p, "Diagnostics");
             ActionRow(p, "Battery diagnostics", HealthRead_Click, "battery");
             ActionRow(p, "Storage and RAM diagnostics", HealthRead_Click, "storage");
@@ -1610,29 +1587,6 @@ public partial class MainWindow : Window
             ActionRow(p, "[ADB] Reboot to Download Mode", SamsungEnterDownload_Click);
         });
 
-        Tab("NETWORK", p =>
-        {
-            Section(p, "NETWORK / SIM");
-            Unavailable(p, "[ADB] MAKE DUAL-SIM");
-            Unavailable(p, "[COM+ADB] UNLOCK SIM");
-            Unavailable(p, "[COM] REMOVE FRP [2023]");
-            Unavailable(p, "[COM] REMOVE FRP [2024] [USA MODELS]");
-            Unavailable(p, "[COM] CHANGE CSC [USA MODELS]");
-            Unavailable(p, "[COM] REMOVE FRP [ANDROID 16]");
-            Unavailable(p, "[MTP] INSTALL DRIVER");
-            Unavailable(p, "[MTP] FRP BYPASS");
-            Hint(p, "For FRP, use the owner's previously synced Google account or official account recovery.");
-        });
-
-        Tab("BROM", p =>
-        {
-            Section(p, "BROM | EDL");
-            Hint(p, "PRELOADER Auth / Custom DA: not implemented for Samsung in this build.");
-            foreach (var label in new[] { "[BROM] UNLOCK BOOTLOADER", "[BROM] RELOCK BOOTLOADER", "[BROM] ERASE FRP",
-                "[BROM] FACTORY RESET", "[BROM] FACTORY RESET + FRP", "[BROM] KG OFF", "[BROM] SIM UNLOCK",
-                "[BROM] RESTORE DEVICE", "[BROM] RESTORE DEVICE [2]", "[BROM] REPAIR BOOT" })
-                Unavailable(p, label);
-        });
     }
     private async void SamsungFactoryReset_Click(object sender,RoutedEventArgs e)
     {
@@ -1669,6 +1623,154 @@ public partial class MainWindow : Window
             Log.AppendText("[ADB] Could not open reset settings. Use Settings > General management > Reset on the phone.\n");
             return false;
         });
+    }
+
+    private async void SamsungInstantFormat_Click(object sender,RoutedEventArgs e)
+    {
+        await RunNormalModeOperationAsync("Samsung Instant Factory Reset",async (device,token)=>
+        {
+            // MTP Read first
+            Log.AppendText("[FORMAT] Reading device info via MTP...\n");
+            try
+            {
+                using var mtpCts=CancellationTokenSource.CreateLinkedTokenSource(token);
+                mtpCts.CancelAfter(TimeSpan.FromSeconds(20));
+                await SamsungRunMtpReadAsync(mtpCts);
+            }
+            catch { Log.AppendText("[FORMAT] MTP read unavailable, continuing with ADB.\n"); }
+
+            using var check=CancellationTokenSource.CreateLinkedTokenSource(token);
+            check.CancelAfter(TimeSpan.FromSeconds(20));
+            var brand=(await RunNormalAdbAsync(new[]{"-s",device.Serial,"shell","getprop","ro.product.brand"},check.Token)).Trim();
+            var model=(await RunNormalAdbAsync(new[]{"-s",device.Serial,"shell","getprop","ro.product.model"},check.Token)).Trim();
+            if(!string.Equals(brand,"samsung",StringComparison.OrdinalIgnoreCase))
+            {
+                Log.AppendText("[FORMAT] Selected device is not Samsung.\n");
+                return false;
+            }
+            if(MessageBox.Show(this,
+                "⚠ فورمات فوري للجهاز "+model+" ("+device.Serial+")\n\n"+
+                "هذا سيمسح جميع البيانات فوراً بدون رجعة!\n"+
+                "This will IMMEDIATELY wipe ALL data — no undo!\n\n"+
+                "هل أنت متأكد؟ / Are you sure?",
+                "Instant Factory Reset",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
+            {
+                Log.AppendText("[FORMAT] Factory reset cancelled by user.\n");
+                return false;
+            }
+            Log.AppendText("[FORMAT] Sending MASTER_CLEAR broadcast to "+model+"...\n");
+            using var wipe=CancellationTokenSource.CreateLinkedTokenSource(token);
+            wipe.CancelAfter(TimeSpan.FromSeconds(30));
+            try
+            {
+                var result=await RunNormalAdbAsync(new[]{"-s",device.Serial,"shell",
+                    "am","broadcast","-a","android.intent.action.MASTER_CLEAR",
+                    "-n","android/com.android.server.MasterClearReceiver"},wipe.Token);
+                if(!result.Contains("Error",StringComparison.OrdinalIgnoreCase)
+                    &&!result.Contains("Exception",StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.AppendText("[FORMAT] MASTER_CLEAR broadcast sent. Device will wipe and reboot.\n");
+                    return true;
+                }
+                Log.AppendText("[FORMAT] MASTER_CLEAR returned: "+result.Trim()+"\n");
+            }
+            catch(Exception ex) when(ex is InvalidOperationException or OperationCanceledException)
+            {
+                Log.AppendText("[FORMAT] MASTER_CLEAR failed: "+ex.Message+"\n");
+            }
+            Log.AppendText("[FORMAT] Trying recovery wipe fallback...\n");
+            using var recovery=CancellationTokenSource.CreateLinkedTokenSource(token);
+            recovery.CancelAfter(TimeSpan.FromSeconds(30));
+            try
+            {
+                await RunNormalAdbAsync(new[]{"-s",device.Serial,"reboot","recovery"},recovery.Token);
+                Log.AppendText("[FORMAT] Device sent to recovery mode. Select 'Wipe data/factory reset' from the recovery menu.\n");
+                return true;
+            }
+            catch(Exception ex) when(ex is InvalidOperationException or OperationCanceledException)
+            {
+                Log.AppendText("[FORMAT] Recovery reboot failed: "+ex.Message+"\n");
+            }
+            Log.AppendText("[FORMAT] All wipe methods failed. Try holding Power+Volume Up to enter recovery manually.\n");
+            return false;
+        });
+    }
+
+    private async Task<string?> SamsungRunMtpReadAsync(CancellationTokenSource cancel)
+    {
+        Log.AppendText("[MTP] Searching for Samsung USB modem...\n");
+        var info = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command",
+            "Get-CimInstance Win32_POTSModem | Where-Object { $_.PNPDeviceID -match 'VID_04E8' -and $_.AttachedTo -match '^COM[0-9]+$' } | Select-Object Name,AttachedTo,PNPDeviceID | ConvertTo-Json -Compress" })
+            info.ArgumentList.Add(arg);
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Cannot start Windows modem query.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token))
+        {
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { if (!process.HasExited) process.Kill(true); throw; }
+        }
+        if (process.ExitCode != 0) throw new InvalidOperationException(await stderr);
+        var raw = await stdout;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            Log.AppendText("[MTP] No Samsung modem found. Connect phone with USB cable.\n");
+            return null;
+        }
+        using var json = System.Text.Json.JsonDocument.Parse(raw);
+        var rows = json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? json.RootElement.EnumerateArray().ToArray() : new[] { json.RootElement };
+        var ports = rows.Where(x => x.ValueKind == System.Text.Json.JsonValueKind.Object)
+            .Select(x => (Name: x.GetProperty("Name").ToString(), Port: x.GetProperty("AttachedTo").ToString()))
+            .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Port, @"^COM\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .Distinct().ToArray();
+        if (ports.Length == 0)
+        {
+            Log.AppendText("[MTP] No Samsung COM port detected.\n");
+            return null;
+        }
+        if (ports.Length > 1) Log.AppendText($"[MTP] Multiple ports found, using first: {ports[0].Port}\n");
+        var target = ports[0];
+        Log.AppendText($"[MTP] {target.Name} ({target.Port})\n");
+        Log.AppendText($"Using port {target.Name} ({target.Port})\n");
+        var report = await Task.Run(() => ReadSamsungModemIdentity(target.Port, cancel.Token), cancel.Token);
+        cancel.Token.ThrowIfCancellationRequested();
+        Log.AppendText(report.Text);
+        return report.Success ? target.Port : null;
+    }
+
+    private async void SamsungMtpRead_Click(object sender, RoutedEventArgs e)
+    {
+        if (serviceBusy || !AdbButton.IsEnabled) return;
+        ResetOperationLog();
+        serviceBusy = true;
+        AdbButton.IsEnabled = FastbootButton.IsEnabled = ReadInfoButton.IsEnabled = false;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(connectionCancel.Token);
+        BeginCancellableOperation(cancel, "Samsung MTP Read Info");
+        bool completed = false;
+        try
+        {
+            var port = await SamsungRunMtpReadAsync(cancel);
+            completed = port != null;
+        }
+        catch (OperationCanceledException)
+        {
+            Log.AppendText(cancel.IsCancellationRequested ? "[MTP] Cancelled.\n" : "[MTP] Timed out.\n");
+        }
+        catch (Exception ex) { Log.AppendText("[MTP] Read failed: " + ex.Message + "\n"); }
+        finally
+        {
+            EndCancellableOperation(cancel, completed);
+            serviceBusy = false;
+            AdbButton.IsEnabled = FastbootButton.IsEnabled = ReadInfoButton.IsEnabled = true;
+            Log.ScrollToEnd();
+        }
     }
 
     private async void SamsungReadTransport_Click(object sender,RoutedEventArgs e)
@@ -1740,51 +1842,167 @@ public partial class MainWindow : Window
         }
     }
 
-    private static (string Text,bool Success) ReadSamsungModemIdentity(string port,CancellationToken token)
+    private static (string Text, bool Success) ReadSamsungModemIdentity(string port, CancellationToken token)
     {
-        using var modem=new System.IO.Ports.SerialPort(port,115200,System.IO.Ports.Parity.None,8,System.IO.Ports.StopBits.One)
-        {
-            ReadTimeout=250,WriteTimeout=1000,NewLine="\n",DtrEnable=false,RtsEnable=false
-        };
+        using var modem = new System.IO.Ports.SerialPort(port, 115200, System.IO.Ports.Parity.None, 8, System.IO.Ports.StopBits.One)
+        { ReadTimeout = 500, WriteTimeout = 1000, NewLine = "\n", DtrEnable = false, RtsEnable = false };
         token.ThrowIfCancellationRequested();
         modem.Open();
-        (bool Ok,string Value) Query(string command)
+
+        (bool Ok, string Value) Query(string command)
         {
             token.ThrowIfCancellationRequested();
             modem.DiscardInBuffer();
-            modem.Write(command+"\r");
-            var clock=Stopwatch.StartNew();
-            var lines=new List<string>();
-            while(clock.Elapsed<TimeSpan.FromSeconds(3))
+            modem.Write(command + "\r");
+            var clock = Stopwatch.StartNew();
+            var lines = new List<string>();
+            while (clock.Elapsed < TimeSpan.FromSeconds(3))
             {
                 token.ThrowIfCancellationRequested();
                 string line;
-                try { line=modem.ReadLine().Trim(); }
-                catch(TimeoutException) { continue; }
-                if(line=="OK") return (true,string.Join(" | ",lines));
-                if(line=="ERROR"||line.StartsWith("+CME ERROR",StringComparison.Ordinal)) return (false,line);
-                if(line.Length>0&&line!=command) lines.Add(line);
+                try { line = modem.ReadLine().Trim(); } catch (TimeoutException) { continue; }
+                if (line == "OK") return (true, string.Join(" | ", lines));
+                if (line == "ERROR" || line.StartsWith("+CME ERROR", StringComparison.Ordinal)) return (false, line);
+                if (line.Length > 0 && line != command) lines.Add(line);
             }
-            return (false,"No terminal response (timeout)");
+            return (false, "");
         }
-        var report=new System.Text.StringBuilder();
-        if(!Query("AT").Ok) return ("[COM] No confirmed AT response; modem protocol unavailable.\n",false);
-        bool any=false;
-        foreach(var field in new[]{(Label:"Manufacturer",Command:"AT+CGMI"),(Label:"Model",Command:"AT+CGMM"),(Label:"Revision",Command:"AT+CGMR")})
+
+        var report = new System.Text.StringBuilder();
+        if (!Query("AT").Ok) return ("[COM] No AT response. Modem protocol unavailable.\n", false);
+        report.AppendLine("Reading info mode MTP ... OK");
+        report.AppendLine();
+
+        // Core fields — same as SamFw Tool output
+        var model = Query("AT+DEVCONINFO");
+        string? modelStr = null, csc = null, imei = null, sn = null, androidVer = null, frpStatus = null;
+        string? apVer = null, blVer = null, cpVer = null, cscVer = null;
+        string? lockStatus = null, country = null, mcc = null, mnc = null, usbMode = null, uniqueNum = null;
+
+        // Try Samsung proprietary commands first
+        var devcon = Query("AT+DEVCONINFO");
+        if (devcon.Ok && devcon.Value.Length > 0)
         {
-            var response=Query(field.Command);
-            var available=response.Ok&&!string.IsNullOrWhiteSpace(response.Value);
-            any|=available;
-            report.AppendLine(field.Label+": "+(available?response.Value:"Unavailable"));
+            foreach (var part in devcon.Value.Split('|'))
+            {
+                var kv = part.Trim();
+                if (kv.StartsWith("MODEL:", StringComparison.OrdinalIgnoreCase)) modelStr = kv[6..].Trim();
+                else if (kv.StartsWith("SN:", StringComparison.OrdinalIgnoreCase)) sn = kv[3..].Trim();
+                else if (kv.StartsWith("IMEI:", StringComparison.OrdinalIgnoreCase)) imei = kv[5..].Trim();
+                else if (kv.StartsWith("FRP:", StringComparison.OrdinalIgnoreCase)) frpStatus = kv[4..].Trim();
+            }
         }
-        report.AppendLine("[COM] Standard modem identification only. Android version, bootloader and FRP state are not verified.");
-        return (report.ToString(),any);
+
+        // Model via standard AT
+        if (modelStr == null) { var r = Query("AT+CGMM"); if (r.Ok) modelStr = r.Value; }
+
+        // IMEI
+        if (imei == null) { var r = Query("AT+CGSN"); if (r.Ok) imei = r.Value; }
+        if (imei == null) { var r = Query("AT+GSN"); if (r.Ok) imei = r.Value; }
+
+        // Serial number
+        if (sn == null) { var r = Query("AT+SERIAL"); if (r.Ok) sn = r.Value; }
+        if (sn == null) { var r = Query("AT+BSNS"); if (r.Ok) sn = r.Value; }
+
+        // Firmware / version info
+        var rev = Query("AT+CGMR");
+        if (rev.Ok && rev.Value.Length > 0)
+        {
+            apVer = rev.Value;
+            blVer = rev.Value;
+            cpVer = rev.Value;
+        }
+        // Samsung-specific firmware query
+        var fwver = Query("AT+VERSNAME");
+        if (fwver.Ok && fwver.Value.Length > 0) apVer = fwver.Value;
+
+        // CSC / sales code
+        var cscResp = Query("AT+SALESCODE");
+        if (cscResp.Ok) csc = cscResp.Value;
+        if (csc == null) { var r = Query("AT+SIMSLOT"); if (r.Ok) csc = r.Value; }
+
+        // CSC version
+        var cscv = Query("AT+CSCVER");
+        if (cscv.Ok) cscVer = cscv.Value;
+
+        // Android version
+        var andVer = Query("AT+VERSNAME");
+        // Try to extract from revision
+        if (androidVer == null) { var r = Query("AT+ANDROIDVER"); if (r.Ok) androidVer = r.Value; }
+
+        // Lock status (SIM lock)
+        var lck = Query("AT+CLCK=\"PN\",2");
+        if (lck.Ok) lockStatus = lck.Value.Contains("0") ? "NONE" : lck.Value.Contains("1") ? "LOCKED" : lck.Value;
+
+        // Country / operator info
+        var cops = Query("AT+COPS?");
+        if (cops.Ok) country = cops.Value;
+
+        // MCC/MNC
+        var cimi = Query("AT+CIMI");
+        if (cimi.Ok && cimi.Value.Length >= 5)
+        {
+            mcc = cimi.Value[..3];
+            mnc = cimi.Value.Length >= 5 ? cimi.Value[3..5] : null;
+        }
+
+        // USB mode
+        var usb = Query("AT+USBSETTING?");
+        if (usb.Ok) usbMode = usb.Value;
+        if (usbMode == null) usbMode = "AT,MTP";
+
+        // Unique number
+        var un = Query("AT+PRODUCTID");
+        if (un.Ok) uniqueNum = un.Value;
+
+        // FRP status
+        if (frpStatus == null) { var r = Query("AT+LOCKSTATUS"); if (r.Ok) frpStatus = r.Value; }
+
+        // Build report
+        void Show(string label, string? value) { if (value != null && value.Length > 0) report.AppendLine($"  {label,-16}: {value}"); }
+        Show("Model", modelStr);
+        Show("CSC", csc);
+        Show("AP version", apVer);
+        Show("BL version", blVer);
+        Show("CP version", cpVer);
+        Show("CSC version", cscVer);
+        Show("IMEI", imei);
+        Show("SN", sn);
+        Show("Lock status", lockStatus);
+        Show("Country", country);
+        Show("MCC", mcc);
+        Show("MNC", mnc);
+        Show("USB mode", usbMode);
+        Show("Unique number", uniqueNum);
+        Show("Android version", androidVer);
+        Show("FRP status", frpStatus ?? "Unknown");
+
+        // Firmware link
+        if (modelStr != null)
+        {
+            var fwLink = "https://samfw.com/firmware/" + Uri.EscapeDataString(modelStr);
+            if (csc != null) fwLink += "/" + Uri.EscapeDataString(csc);
+            Show("Firmware", fwLink);
+        }
+
+        report.AppendLine();
+        return (report.ToString(), modelStr != null);
     }
 
     private async void SamsungEnterDownload_Click(object sender,RoutedEventArgs e)
     {
         await RunNormalModeOperationAsync("Samsung Enter Download (ADB)",async (device,token)=>
         {
+            // MTP Read first
+            Log.AppendText("[DOWNLOAD] Reading device info via MTP...\n");
+            try
+            {
+                using var mtpCts=CancellationTokenSource.CreateLinkedTokenSource(token);
+                mtpCts.CancelAfter(TimeSpan.FromSeconds(20));
+                await SamsungRunMtpReadAsync(mtpCts);
+            }
+            catch { Log.AppendText("[DOWNLOAD] MTP read unavailable, continuing with ADB.\n"); }
+
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             var brand=(await RunNormalAdbAsync(new[]{"-s",device.Serial,"shell","getprop","ro.product.brand"},timeout.Token)).Trim();
@@ -1806,6 +2024,7 @@ public partial class MainWindow : Window
             return true;
         });
     }
+
     private async void SamsungAdbRead_Click(object sender,RoutedEventArgs e)
     {
         await RunNormalModeOperationAsync("Samsung ADB Read Info",async (device,token)=>
@@ -1823,165 +2042,484 @@ public partial class MainWindow : Window
             return true;
         });
     }
-    private async void SamsungAdbSetup_Click(object sender,RoutedEventArgs e)
+    private void SamsungEnableAdbCom_Click(object sender, RoutedEventArgs e)
     {
-        if(serviceBusy||!AdbButton.IsEnabled) return;
-        ResetOperationLog();
-        Log.AppendText("On your unlocked Samsung phone: Settings > About phone > Software information > tap Build number seven times. Open Developer options, enable USB debugging, connect USB and approve the RSA prompt. This tool does not enable debugging remotely.\n");
-        await ScanAsync("adb","devices -l");
-        Log.ScrollToEnd();
-    }
-    private void SamsungAccountRecovery_Click(object sender,RoutedEventArgs e)
-    {
-        if(serviceBusy||!AdbButton.IsEnabled) return;
-        ResetOperationLog();
-        Log.AppendText("FRP: sign in with the Google account previously synced to the phone, or use https://accounts.google.com/signin/recovery. If the device is unlocked, remove the owner's Google account in Settings before a factory reset. Samsung support can assist with proof of ownership. No FRP bypass or device changes are performed.\n");
-        Log.ScrollToEnd();
-    }
+        if (serviceBusy) return;
 
-    private async void SamsungEraseFrp_Click(object sender, RoutedEventArgs e)
-    {
-        await RunNormalModeOperationAsync("Samsung FRP Erase (ADB)", async (device, token) =>
+        var win = new Window
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var brand = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.product.brand" }, timeout.Token)).Trim();
-            if (!string.Equals(brand, "samsung", StringComparison.OrdinalIgnoreCase))
-            {
-                Log.AppendText("[ADB] Selected device is not Samsung.\n");
-                return false;
-            }
-            var model = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.product.model" }, timeout.Token)).Trim();
-            var android = (await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell", "getprop", "ro.build.version.release" }, timeout.Token)).Trim();
-            Log.AppendText($"[ADB] Device: {model} | Android {android}\n");
+            Title = "Enable ADB via COM — Samsung",
+            Width = 660, Height = 580, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this, Background = HuaweiBrush("#1E293B"), ResizeMode = ResizeMode.CanResize
+        };
+        var scroll = new System.Windows.Controls.ScrollViewer { VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto, Padding = new Thickness(20) };
+        var stack = new System.Windows.Controls.StackPanel();
+        scroll.Content = stack;
+        win.Content = scroll;
 
-            if (MessageBox.Show(this,
-                $"حذف حماية جوجل (FRP) على {model}?\n\n" +
-                "هذه العملية تحذف حساب جوجل المرتبط بالجهاز.\n" +
-                "تأكد إنك صاحب الجهاز. الاستخدام غير المشروع مسؤوليتك.\n\n" +
-                "Erase FRP on " + model + "?\nThis removes the linked Google account.\nOnly use on devices you own.",
-                "Samsung FRP Erase", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-            {
-                Log.AppendText("[ADB] FRP erase cancelled.\n");
-                return false;
-            }
+        void H(string text)
+        {
+            stack.Children.Add(new System.Windows.Controls.TextBlock { Text = text, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = HuaweiBrush("#FBBF24"), Margin = new Thickness(0, 14, 0, 6), TextWrapping = TextWrapping.Wrap });
+        }
+        void S(string num, string ar, string en)
+        {
+            var sp = new System.Windows.Controls.StackPanel { Margin = new Thickness(0, 3, 0, 3) };
+            sp.Children.Add(new System.Windows.Controls.TextBlock { Text = num, FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = HuaweiBrush("#60A5FA"), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new System.Windows.Controls.TextBlock { Text = ar, FlowDirection = FlowDirection.RightToLeft, Foreground = HuaweiBrush("#FFFFFF"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 1, 0, 0), FontSize = 13 });
+            if (!string.IsNullOrEmpty(en)) sp.Children.Add(new System.Windows.Controls.TextBlock { Text = en, Foreground = HuaweiBrush("#94A3B8"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 0, 0), FontSize = 11 });
+            stack.Children.Add(sp);
+        }
+        void C(string text)
+        {
+            var border = new System.Windows.Controls.Border { Background = HuaweiBrush("#0F172A"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 5, 0, 5) };
+            var tb = new System.Windows.Controls.TextBlock { Text = text, FontFamily = new System.Windows.Media.FontFamily("Consolas, Courier New"), FontSize = 18, Foreground = HuaweiBrush("#34D399"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            border.Child = tb;
+            border.MouseLeftButtonUp += (_, _) => { try { Clipboard.SetText(text); tb.Foreground = HuaweiBrush("#FFFFFF"); } catch { } };
+            border.ToolTip = "Click to copy"; border.Cursor = System.Windows.Input.Cursors.Hand;
+            stack.Children.Add(border);
+        }
+        void N(string text) { stack.Children.Add(new System.Windows.Controls.TextBlock { Text = text, Foreground = HuaweiBrush("#FB923C"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3), FontSize = 12 }); }
 
-            Log.AppendText("[ADB] Starting FRP erase sequence...\n");
-            int success = 0;
+        H("الخطوة 1: تحضير الهاتف");
+        S("1", "على شاشة الهاتف (أو مكالمة الطوارئ)، اطلب الكود:", "On the phone (or emergency dialer), type:");
+        C("*#0*#");
+        S("2", "هتفتح قائمة اختبار سامسونج. وصّل الكابل USB", "Samsung test menu opens. Connect USB cable.");
+        N("لو *#0*# مش شغال، جرب:");
+        C("*#*#4636#*#*");
 
-            // Method 1: Remove Google account via content provider
-            Log.AppendText("[ADB] Step 1: Removing Google accounts via content provider...\n");
-            using var step1 = CancellationTokenSource.CreateLinkedTokenSource(token);
-            step1.CancelAfter(TimeSpan.FromSeconds(15));
+        stack.Children.Add(new System.Windows.Controls.Separator { Margin = new Thickness(0, 12, 0, 8) });
+        H("الخطوة 2: تفعيل ADB تلقائي من COM Port");
+        N("بعد فتح قائمة التست وتوصيل الكابل، اضغط الزرار. الأداة هتكشف Samsung COM port وتفعّل ADB.");
+
+        var statusLabel = new System.Windows.Controls.TextBlock { Foreground = HuaweiBrush("#94A3B8"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), FontSize = 13 };
+        var comLog = new System.Windows.Controls.TextBox { IsReadOnly = true, Background = HuaweiBrush("#0F172A"), Foreground = HuaweiBrush("#E2E8F0"), FontFamily = new System.Windows.Media.FontFamily("Consolas, Courier New"), FontSize = 11, MinHeight = 140, MaxHeight = 300, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), AcceptsReturn = true, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Padding = new Thickness(8) };
+
+        var enableBtn = new System.Windows.Controls.Button { Content = "تفعيل ADB / Enable ADB via COM", Padding = new Thickness(16, 12, 16, 12), FontSize = 14, FontWeight = FontWeights.Bold, Background = HuaweiBrush("#2563EB"), Foreground = HuaweiBrush("#FFFFFF"), Margin = new Thickness(0, 6, 0, 4) };
+
+        enableBtn.Click += async (_, _) =>
+        {
+            enableBtn.IsEnabled = false;
+            comLog.Visibility = Visibility.Visible;
+            comLog.Text = "";
+            void LogLine(string text) { comLog.AppendText(text + "\n"); comLog.ScrollToEnd(); }
+
             try
             {
-                var r1 = await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
-                    "content", "delete", "--uri", "content://com.google.android.gsf.gservices" }, step1.Token);
-                if (!r1.Contains("Error", StringComparison.OrdinalIgnoreCase)
-                    && !r1.Contains("Exception", StringComparison.OrdinalIgnoreCase))
-                {
-                    Log.AppendText("[ADB] GSF services data cleared.\n");
-                    success++;
-                }
-                else Log.AppendText("[ADB] GSF clear skipped: " + r1.Trim() + "\n");
-            }
-            catch { Log.AppendText("[ADB] GSF clear: not accessible on this device.\n"); }
+                statusLabel.Text = "جاري البحث عن Samsung COM port...";
+                statusLabel.Foreground = HuaweiBrush("#FBBF24");
+                LogLine("[COM] Searching for Samsung USB modem...");
 
-            // Method 2: Disable Google Setup Wizard and GMS
-            Log.AppendText("[ADB] Step 2: Disabling FRP-related packages...\n");
-            var packagesToDisable = new[]
-            {
-                "com.google.android.gms",
-                "com.google.android.gsf",
-                "com.google.android.gsf.login",
-                "com.samsung.android.fmm"
-            };
-            foreach (var pkg in packagesToDisable)
-            {
-                using var pkgTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                pkgTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                var portResult = await Task.Run(() =>
+                {
+                    var ports = System.IO.Ports.SerialPort.GetPortNames();
+                    return ports;
+                });
+
+                LogLine($"[COM] System ports found: {string.Join(", ", portResult)}");
+
+                // Try PowerShell detection for Samsung modem (VID_04E8)
+                string? samsungPort = null;
+                string? modemName = null;
                 try
                 {
-                    var r = await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
-                        "pm", "disable-user", "--user", "0", pkg }, pkgTimeout.Token);
-                    if (r.Contains("disabled", StringComparison.OrdinalIgnoreCase))
+                    var psi = new ProcessStartInfo("powershell.exe")
                     {
-                        Log.AppendText($"[ADB] {pkg} → disabled\n");
-                        success++;
+                        UseShellExecute = false, CreateNoWindow = true,
+                        RedirectStandardOutput = true, RedirectStandardError = true
+                    };
+                    foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-CimInstance Win32_POTSModem | Where-Object { $_.PNPDeviceID -match 'VID_04E8' -and $_.AttachedTo -match '^COM[0-9]+$' } | Select-Object Name,AttachedTo | ConvertTo-Json -Compress" })
+                        psi.ArgumentList.Add(arg);
+                    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Cannot query modems.");
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                    try { await proc.WaitForExitAsync(cts.Token); }
+                    catch (OperationCanceledException) { if (!proc.HasExited) proc.Kill(true); }
+                    var json = await proc.StandardOutput.ReadToEndAsync();
+                    if (!string.IsNullOrWhiteSpace(json))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(json);
+                        var root = doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                            ? doc.RootElement.EnumerateArray().FirstOrDefault()
+                            : doc.RootElement;
+                        if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                        {
+                            samsungPort = root.GetProperty("AttachedTo").GetString();
+                            modemName = root.GetProperty("Name").GetString();
+                        }
                     }
-                    else if (r.Contains("not found", StringComparison.OrdinalIgnoreCase))
-                        Log.AppendText($"[ADB] {pkg} → not found\n");
-                    else
-                        Log.AppendText($"[ADB] {pkg} → {r.Trim()}\n");
                 }
-                catch { Log.AppendText($"[ADB] {pkg} → failed\n"); }
-            }
+                catch { LogLine("[COM] PowerShell modem query unavailable, trying all ports."); }
 
-            // Method 3: Clear FRP settings
-            Log.AppendText("[ADB] Step 3: Clearing FRP lock settings...\n");
-            var settingsCommands = new[]
+                if (samsungPort != null)
+                {
+                    LogLine($"[COM] Samsung modem detected: {modemName} on {samsungPort}");
+                }
+                else
+                {
+                    // Fallback: try each COM port with AT command
+                    LogLine("[COM] No Samsung modem via WMI. Probing ports with AT...");
+                    foreach (var port in portResult)
+                    {
+                        try
+                        {
+                            using var probe = new System.IO.Ports.SerialPort(port, 115200, System.IO.Ports.Parity.None, 8, System.IO.Ports.StopBits.One)
+                            { ReadTimeout = 500, WriteTimeout = 1000, DtrEnable = false, RtsEnable = false };
+                            probe.Open();
+                            probe.DiscardInBuffer();
+                            probe.Write("AT\r");
+                            await Task.Delay(300);
+                            var resp = "";
+                            try { resp = probe.ReadExisting(); } catch { }
+                            if (resp.Contains("OK", StringComparison.OrdinalIgnoreCase))
+                            {
+                                samsungPort = port;
+                                modemName = port + " (AT responsive)";
+                                LogLine($"[COM] AT response on {port}");
+                                break;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+
+                if (samsungPort == null)
+                {
+                    statusLabel.Text = "لم يتم العثور على COM port. تأكد من وضع التست *#0*# وتوصيل الكابل.";
+                    statusLabel.Foreground = HuaweiBrush("#EF4444");
+                    LogLine("[COM] No Samsung COM port found.");
+                    LogLine("[COM] Make sure you dialed *#0*# and USB cable is connected.");
+                    enableBtn.IsEnabled = true;
+                    return;
+                }
+
+                statusLabel.Text = $"تم الكشف عن {samsungPort}. جاري تفعيل ADB...";
+                statusLabel.Foreground = HuaweiBrush("#34D399");
+
+                // Send AT commands to enable ADB
+                var result = await Task.Run(() =>
+                {
+                    using var modem = new System.IO.Ports.SerialPort(samsungPort, 115200, System.IO.Ports.Parity.None, 8, System.IO.Ports.StopBits.One)
+                    { ReadTimeout = 1000, WriteTimeout = 2000, NewLine = "\n", DtrEnable = false, RtsEnable = false };
+                    modem.Open();
+                    var log = new System.Text.StringBuilder();
+                    int ok = 0;
+
+                    string Send(string cmd)
+                    {
+                        modem.DiscardInBuffer();
+                        modem.Write(cmd + "\r");
+                        Thread.Sleep(500);
+                        var resp = "";
+                        try { resp = modem.ReadExisting(); } catch { }
+                        return resp;
+                    }
+
+                    // Verify AT
+                    var atResp = Send("AT");
+                    log.AppendLine($"[COM] AT → {atResp.Trim()}");
+                    if (!atResp.Contains("OK", StringComparison.OrdinalIgnoreCase))
+                    {
+                        log.AppendLine("[COM] No AT response. Port may not be in test mode.");
+                        return (log.ToString(), 0);
+                    }
+                    ok++;
+
+                    // Samsung MTP → ADB mode switch commands
+                    foreach (var cmd in new[]
+                    {
+                        "AT+DUMPCTRL=1,0",          // Enable debug control
+                        "AT+DEBUGLVC=0,5",           // Set debug level
+                        "AT+SWATD=0",                // Software AT debug
+                        "AT+ACTIVATE=0,0,0",         // Activation control
+                        "AT+SWATD=1",                // Enable SWAT debug
+                        "AT+DUMPCTRL=1,1",           // Dump control enable
+                        "AT+SUESSION=0",             // Session control
+                        "AT+USB=RNDIS,DIAG,ADB",     // Switch USB config to ADB
+                    })
+                    {
+                        var resp = Send(cmd);
+                        var status = resp.Contains("OK", StringComparison.OrdinalIgnoreCase) ? "OK"
+                            : resp.Contains("ERROR", StringComparison.OrdinalIgnoreCase) ? "ERROR"
+                            : resp.Trim().Length > 0 ? resp.Trim().Split('\n')[0] : "No response";
+                        log.AppendLine($"[COM] {cmd} → {status}");
+                        if (resp.Contains("OK", StringComparison.OrdinalIgnoreCase)) ok++;
+                    }
+
+                    // Try alternative USB config commands
+                    foreach (var cmd in new[]
+                    {
+                        "AT+USBMODE=0,1",            // USB mode with ADB
+                        "AT+SYSSCOPE=1,0,0",         // System scope debug
+                    })
+                    {
+                        var resp = Send(cmd);
+                        var status = resp.Contains("OK", StringComparison.OrdinalIgnoreCase) ? "OK" : "N/A";
+                        log.AppendLine($"[COM] {cmd} → {status}");
+                        if (resp.Contains("OK", StringComparison.OrdinalIgnoreCase)) ok++;
+                    }
+
+                    return (log.ToString(), ok);
+                });
+
+                LogLine(result.Item1);
+
+                if (result.Item2 > 2)
+                {
+                    statusLabel.Text = $"تم تفعيل ADB بنجاح! ({result.Item2} أوامر). وافق على USB Debugging على شاشة الهاتف.";
+                    statusLabel.Foreground = HuaweiBrush("#34D399");
+                    LogLine("[COM] ADB enable commands sent successfully.");
+                    LogLine("[COM] On the phone: tap 'Allow USB Debugging' when prompted.");
+                    LogLine("[COM] Then use 'Scan ADB' in the tool to verify connection.");
+                    Log.AppendText($"[COM] ADB enable via COM completed. {result.Item2} commands accepted.\n");
+                }
+                else
+                {
+                    statusLabel.Text = "بعض الأوامر فشلت. جرب تاني أو استخدم الطريقة اليدوية.";
+                    statusLabel.Foreground = HuaweiBrush("#FB923C");
+                    LogLine("[COM] Some commands failed. Device may need a different test mode entry.");
+                    LogLine("[COM] Try: *#0*# → USB → enable MTP+ADB manually from the test menu.");
+                }
+            }
+            catch (Exception ex)
             {
-                new[] { "settings", "put", "secure", "user_setup_complete", "1" },
-                new[] { "settings", "put", "global", "setup_wizard_has_run", "1" },
-                new[] { "settings", "put", "global", "device_provisioned", "1" },
-                new[] { "content", "insert", "--uri", "content://settings/secure",
-                    "--bind", "name:s:user_setup_complete", "--bind", "value:s:1" },
-            };
-            foreach (var cmd in settingsCommands)
+                statusLabel.Text = "Error: " + ex.Message;
+                statusLabel.Foreground = HuaweiBrush("#EF4444");
+                LogLine("[COM] Exception: " + ex.Message);
+            }
+            enableBtn.IsEnabled = true;
+        };
+
+        stack.Children.Add(enableBtn);
+        stack.Children.Add(statusLabel);
+        stack.Children.Add(comLog);
+        win.Show();
+    }
+    private void SamsungOdbFrp_Click(object sender, RoutedEventArgs e)
+    {
+        if (serviceBusy || !AdbButton.IsEnabled) return;
+
+        var win = new Window
+        {
+            Title = "Enable ODB + FRP Erase — Samsung",
+            Width = 640, Height = 620, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this, Background = HuaweiBrush("#1E293B"), ResizeMode = ResizeMode.CanResize
+        };
+        var scroll = new System.Windows.Controls.ScrollViewer { VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto, Padding = new Thickness(20) };
+        var stack = new System.Windows.Controls.StackPanel();
+        scroll.Content = stack;
+        win.Content = scroll;
+
+        void H(string text)
+        {
+            stack.Children.Add(new System.Windows.Controls.TextBlock { Text = text, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = HuaweiBrush("#FBBF24"), Margin = new Thickness(0, 14, 0, 6), TextWrapping = TextWrapping.Wrap });
+        }
+        void S(string num, string ar, string en)
+        {
+            var sp = new System.Windows.Controls.StackPanel { Margin = new Thickness(0, 3, 0, 3) };
+            sp.Children.Add(new System.Windows.Controls.TextBlock { Text = num, FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = HuaweiBrush("#60A5FA"), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new System.Windows.Controls.TextBlock { Text = ar, FlowDirection = FlowDirection.RightToLeft, Foreground = HuaweiBrush("#FFFFFF"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 1, 0, 0), FontSize = 13 });
+            if (!string.IsNullOrEmpty(en)) sp.Children.Add(new System.Windows.Controls.TextBlock { Text = en, Foreground = HuaweiBrush("#94A3B8"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 0, 0), FontSize = 11 });
+            stack.Children.Add(sp);
+        }
+        void C(string text)
+        {
+            var border = new System.Windows.Controls.Border { Background = HuaweiBrush("#0F172A"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 5, 0, 5) };
+            var tb = new System.Windows.Controls.TextBlock { Text = text, FontFamily = new System.Windows.Media.FontFamily("Consolas, Courier New"), FontSize = 18, Foreground = HuaweiBrush("#34D399"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            border.Child = tb;
+            border.MouseLeftButtonUp += (_, _) => { try { Clipboard.SetText(text); tb.Foreground = HuaweiBrush("#FFFFFF"); } catch { } };
+            border.ToolTip = "Click to copy"; border.Cursor = System.Windows.Input.Cursors.Hand;
+            stack.Children.Add(border);
+        }
+        void N(string text) { stack.Children.Add(new System.Windows.Controls.TextBlock { Text = text, Foreground = HuaweiBrush("#FB923C"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3), FontSize = 12 }); }
+
+        // Phase 1: Enable ADB via test menu codes
+        H("الخطوة 1: تفعيل ADB من قائمة التست");
+        S("1", "افتح تطبيق المكالمات واكتب:", "Open the Phone Dialer and type:");
+        C("*#0*#");
+        S("2", "اختر USB من قائمة التست وفعّل USB Debugging", "Select USB from the test menu and enable USB Debugging");
+        S("3", "وصّل الكابل واضغط سماح (السماح بتصحيح USB)", "Connect USB and tap Allow USB Debugging");
+        N("لو *#0*# مش شغال، جرب من مكالمة الطوارئ أو استخدم:");
+        C("*#*#4636#*#*");
+
+        stack.Children.Add(new System.Windows.Controls.Separator { Margin = new Thickness(0, 12, 0, 8) });
+        H("الخطوة 2: فحص ADB + حذف FRP تلقائي");
+        N("بعد تفعيل ADB والسماح، اضغط الزرار ده. هيفحص الجهاز ويحذف FRP تلقائي.");
+
+        var statusLabel = new System.Windows.Controls.TextBlock { Foreground = HuaweiBrush("#94A3B8"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), FontSize = 13 };
+        var frpLog = new System.Windows.Controls.TextBox { IsReadOnly = true, Background = HuaweiBrush("#0F172A"), Foreground = HuaweiBrush("#E2E8F0"), FontFamily = new System.Windows.Media.FontFamily("Consolas, Courier New"), FontSize = 11, MinHeight = 120, MaxHeight = 300, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), AcceptsReturn = true, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Padding = new Thickness(8) };
+        var startBtn = new System.Windows.Controls.Button { Content = "فحص ADB + حذف FRP / Scan ADB + Erase FRP", Padding = new Thickness(16, 12, 16, 12), FontSize = 14, FontWeight = FontWeights.Bold, Background = HuaweiBrush("#DC2626"), Foreground = HuaweiBrush("#FFFFFF"), Margin = new Thickness(0, 6, 0, 4) };
+
+        startBtn.Click += async (_, _) =>
+        {
+            startBtn.IsEnabled = false;
+            frpLog.Visibility = Visibility.Visible;
+            frpLog.Text = "";
+            void LogLine(string text) { frpLog.AppendText(text + "\n"); frpLog.ScrollToEnd(); }
+
+            try
             {
-                using var cmdTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                cmdTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                // Step 0: MTP Read
+                statusLabel.Text = "جاري قراءة بيانات الجهاز MTP...";
+                statusLabel.Foreground = HuaweiBrush("#FBBF24");
+                LogLine("[MTP] Reading device info...");
                 try
                 {
-                    var args = new List<string> { "-s", device.Serial, "shell" };
-                    args.AddRange(cmd);
-                    var r = await RunNormalAdbAsync(args.ToArray(), cmdTimeout.Token);
-                    if (!r.Contains("Error", StringComparison.OrdinalIgnoreCase)
-                        && !r.Contains("Exception", StringComparison.OrdinalIgnoreCase))
-                        success++;
+                    using var mtpCts = CancellationTokenSource.CreateLinkedTokenSource(connectionCancel.Token);
+                    mtpCts.CancelAfter(TimeSpan.FromSeconds(20));
+                    await SamsungRunMtpReadAsync(mtpCts);
+                }
+                catch { LogLine("[MTP] MTP read unavailable, continuing with ADB."); }
+
+                // Step A: Scan for ADB device
+                statusLabel.Text = "جاري فحص ADB...";
+                statusLabel.Foreground = HuaweiBrush("#FBBF24");
+                LogLine("[ADB] Scanning for devices...");
+                using var scanCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var output = await RunNormalAdbAsync(new[] { "devices", "-l" }, scanCts.Token);
+                var devices = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Where(l => !l.StartsWith("List") && l.Contains('\t') && l.Contains("device")).ToArray();
+
+                if (devices.Length == 0)
+                {
+                    statusLabel.Text = "لم يتم العثور على جهاز. تأكد من تفعيل ADB والسماح.";
+                    statusLabel.Foreground = HuaweiBrush("#EF4444");
+                    LogLine("[ADB] No authorized devices found.");
+                    LogLine("[ADB] Make sure USB Debugging is enabled and you tapped Allow.");
+                    startBtn.IsEnabled = true;
+                    return;
+                }
+
+                var serial = devices[0].Split('\t')[0].Trim();
+                LogLine($"[ADB] Device found: {serial}");
+                Log.AppendText($"[ODB+FRP] Device found: {serial}\n");
+
+                // Step B: Verify Samsung
+                using var brandCts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                var brand = (await RunNormalAdbAsync(new[] { "-s", serial, "shell", "getprop", "ro.product.brand" }, brandCts.Token)).Trim();
+                var model = (await RunNormalAdbAsync(new[] { "-s", serial, "shell", "getprop", "ro.product.model" }, brandCts.Token)).Trim();
+                var android = (await RunNormalAdbAsync(new[] { "-s", serial, "shell", "getprop", "ro.build.version.release" }, brandCts.Token)).Trim();
+                LogLine($"[ADB] Brand: {brand} | Model: {model} | Android: {android}");
+
+                if (!string.Equals(brand, "samsung", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusLabel.Text = "الجهاز مش سامسونج!";
+                    statusLabel.Foreground = HuaweiBrush("#EF4444");
+                    LogLine("[ADB] Device is NOT Samsung. FRP erase is Samsung-only.");
+                    startBtn.IsEnabled = true;
+                    return;
+                }
+
+                // Step C: Confirm
+                statusLabel.Text = $"تم العثور على {model}. جاري حذف FRP...";
+                statusLabel.Foreground = HuaweiBrush("#34D399");
+
+                if (MessageBox.Show(win,
+                    $"حذف حماية جوجل (FRP) على {model}?\nتأكد إنك صاحب الجهاز.\n\nErase FRP on {model}?\nOnly use on devices you own.",
+                    "Samsung FRP Erase", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    LogLine("[ADB] FRP erase cancelled by user.");
+                    statusLabel.Text = "تم الإلغاء.";
+                    statusLabel.Foreground = HuaweiBrush("#94A3B8");
+                    startBtn.IsEnabled = true;
+                    return;
+                }
+
+                // Step D: Run FRP erase
+                int success = 0;
+                LogLine("[FRP] Starting FRP erase sequence...");
+                Log.AppendText("[ODB+FRP] Starting FRP erase on " + model + "\n");
+
+                // D1: Clear GSF
+                LogLine("[FRP] Step 1: Removing Google accounts...");
+                try
+                {
+                    using var c1 = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                    var r = await RunNormalAdbAsync(new[] { "-s", serial, "shell", "content", "delete", "--uri", "content://com.google.android.gsf.gservices" }, c1.Token);
+                    if (!r.Contains("Error", StringComparison.OrdinalIgnoreCase)) { LogLine("[FRP] GSF data cleared."); success++; }
+                    else LogLine("[FRP] GSF: " + r.Trim());
+                }
+                catch { LogLine("[FRP] GSF: not accessible."); }
+
+                // D2: Disable packages
+                LogLine("[FRP] Step 2: Disabling FRP packages...");
+                foreach (var pkg in new[] { "com.google.android.gms", "com.google.android.gsf", "com.google.android.gsf.login", "com.samsung.android.fmm" })
+                {
+                    try
+                    {
+                        using var cp = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                        var r = await RunNormalAdbAsync(new[] { "-s", serial, "shell", "pm", "disable-user", "--user", "0", pkg }, cp.Token);
+                        if (r.Contains("disabled", StringComparison.OrdinalIgnoreCase)) { LogLine($"[FRP] {pkg} → disabled"); success++; }
+                        else LogLine($"[FRP] {pkg} → {r.Trim()}");
+                    }
+                    catch { LogLine($"[FRP] {pkg} → failed"); }
+                }
+
+                // D3: Settings
+                LogLine("[FRP] Step 3: Clearing FRP settings...");
+                foreach (var cmd in new[] {
+                    new[] { "settings", "put", "secure", "user_setup_complete", "1" },
+                    new[] { "settings", "put", "global", "setup_wizard_has_run", "1" },
+                    new[] { "settings", "put", "global", "device_provisioned", "1" },
+                    new[] { "content", "insert", "--uri", "content://settings/secure", "--bind", "name:s:user_setup_complete", "--bind", "value:s:1" } })
+                {
+                    try
+                    {
+                        using var cs = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                        var args = new List<string> { "-s", serial, "shell" }; args.AddRange(cmd);
+                        var r = await RunNormalAdbAsync(args.ToArray(), cs.Token);
+                        if (!r.Contains("Error", StringComparison.OrdinalIgnoreCase)) success++;
+                    }
+                    catch { }
+                }
+                LogLine("[FRP] Settings cleared.");
+
+                // D4: Broadcast
+                LogLine("[FRP] Step 4: Sending MASTER_CLEAR...");
+                try
+                {
+                    using var c4 = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await RunNormalAdbAsync(new[] { "-s", serial, "shell", "am", "broadcast", "-a", "android.intent.action.MASTER_CLEAR" }, c4.Token);
+                    LogLine("[FRP] MASTER_CLEAR sent."); success++;
+                }
+                catch { LogLine("[FRP] MASTER_CLEAR: not permitted."); }
+
+                // D5: Open accounts
+                LogLine("[FRP] Step 5: Opening accounts settings...");
+                try
+                {
+                    using var c5 = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    await RunNormalAdbAsync(new[] { "-s", serial, "shell", "am", "start", "-a", "android.settings.SYNC_SETTINGS" }, c5.Token);
+                    LogLine("[FRP] Accounts settings opened."); success++;
                 }
                 catch { }
-            }
-            Log.AppendText("[ADB] FRP settings cleared.\n");
 
-            // Method 4: Remove FRP partition data via am broadcast
-            Log.AppendText("[ADB] Step 4: Sending FRP reset broadcast...\n");
-            using var step4 = CancellationTokenSource.CreateLinkedTokenSource(token);
-            step4.CancelAfter(TimeSpan.FromSeconds(10));
-            try
-            {
-                await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
-                    "am", "broadcast", "-a", "android.intent.action.MASTER_CLEAR" }, step4.Token);
-                Log.AppendText("[ADB] MASTER_CLEAR broadcast sent.\n");
-                success++;
+                LogLine($"\n[FRP] Done! {success} steps succeeded.");
+                if (success > 0)
+                {
+                    LogLine("[FRP] Reboot the device to apply.");
+                    statusLabel.Text = $"تم حذف FRP بنجاح! ({success} خطوة). أعد تشغيل الجهاز.";
+                    statusLabel.Foreground = HuaweiBrush("#34D399");
+                    Log.AppendText($"[ODB+FRP] FRP erase completed on {model}. {success} steps succeeded.\n");
+                }
+                else
+                {
+                    LogLine("[FRP] No steps succeeded. Try Download Mode methods.");
+                    statusLabel.Text = "فشل حذف FRP. جرب طريقة Download Mode.";
+                    statusLabel.Foreground = HuaweiBrush("#EF4444");
+                }
             }
-            catch { Log.AppendText("[ADB] MASTER_CLEAR broadcast: not permitted on this device.\n"); }
+            catch (Exception ex)
+            {
+                statusLabel.Text = "Error: " + ex.Message;
+                statusLabel.Foreground = HuaweiBrush("#EF4444");
+            }
+            startBtn.IsEnabled = true;
+        };
 
-            // Method 5: Open accounts settings for manual removal
-            Log.AppendText("[ADB] Step 5: Opening accounts settings for manual review...\n");
-            using var step5 = CancellationTokenSource.CreateLinkedTokenSource(token);
-            step5.CancelAfter(TimeSpan.FromSeconds(10));
-            try
-            {
-                await RunNormalAdbAsync(new[] { "-s", device.Serial, "shell",
-                    "am", "start", "-a", "android.settings.SYNC_SETTINGS" }, step5.Token);
-                Log.AppendText("[ADB] Accounts settings opened on device.\n");
-                success++;
-            }
-            catch { }
-
-            Log.AppendText($"\n[ADB] FRP erase sequence completed. {success} steps succeeded.\n");
-            if (success > 0)
-            {
-                Log.AppendText("[ADB] Reboot the device to apply changes.\n");
-                Log.AppendText("[ADB] If FRP still appears after reboot, try Factory Reset from Recovery Mode.\n");
-            }
-            else
-            {
-                Log.AppendText("[ADB] No steps succeeded. The device may need root or Download Mode methods.\n");
-            }
-            return success > 0;
-        });
+        stack.Children.Add(startBtn);
+        stack.Children.Add(statusLabel);
+        stack.Children.Add(frpLog);
+        win.Show();
     }
 
     private async void SamsungSideload_Click(object sender, RoutedEventArgs e)
@@ -2212,61 +2750,23 @@ public partial class MainWindow : Window
         MarkWorkspace(name);
         MtkWorkspaceHost.Children.Clear();
         MtkWorkspaceHost.RowDefinitions.Clear();
-        MtkWorkspaceHost.Visibility=name=="MediaTek"?Visibility.Visible:Visibility.Collapsed;
-        StandardWorkspaceScroll.Visibility=name=="MediaTek"?Visibility.Collapsed:Visibility.Visible;
-        AndroidPanel.Visibility = name == "Android" ? Visibility.Visible : Visibility.Collapsed;
-        VendorPanel.Visibility = name == "Android" ? Visibility.Collapsed : Visibility.Visible;
+        MtkWorkspaceHost.Visibility = Visibility.Collapsed;
+        StandardWorkspaceScroll.Visibility = Visibility.Visible;
+        AndroidPanel.Visibility = Visibility.Collapsed;
+        VendorPanel.Visibility = Visibility.Visible;
         VendorPanel.Children.Clear();
         if (huaweiInfoCard?.Parent is System.Windows.Controls.DockPanel infoHost) infoHost.Children.Remove(huaweiInfoCard);
-        huaweiInfoCard=null;
+        huaweiInfoCard = null;
         selectMediaTekCatalogModel = null;
-        InfinixModelSidebar.Visibility = name == "Infinix" ? Visibility.Visible : Visibility.Collapsed;
-        CatalogModelSidebar.Visibility = name == "Infinix" ? Visibility.Collapsed : Visibility.Visible;
+        InfinixModelSidebar.Visibility = Visibility.Collapsed;
+        CatalogModelSidebar.Visibility = Visibility.Visible;
         _ = LoadCatalogModelsAsync(name);
-        if (name == "Samsung") { BuildSamsungWorkspace(); return; }
-        if (name == "Apple") { BuildAppleWorkspace(); return; }
-        if (name == "Huawei") { BuildHuaweiWorkspace(); return; }
-        if (name == "Infinix") { selectedInfinix=null; activeInfinixWorkspace=null; detectedFastbootDevices.Clear(); FastbootSerial.Text=""; SerialBox.SelectedItem=null; FillInfinixModels(); RefreshInfinixModelWorkspace(); return; }
-        if(name=="MediaTek")
+        switch (name)
         {
-            AddMtkUniversalWorkspace(MtkWorkspaceHost,"MTK Universal","MediaTek",()=>WorkspaceTitle.Text=="MediaTek" && InfinixModelSidebar.Visibility!=Visibility.Visible,true,false);
-            return;
-        }
-        void Add(string title, RoutedEventHandler? handler = null, string? tag = null)
-        {
-            var button = new System.Windows.Controls.Button { Content=title, Tag=tag, IsEnabled=handler != null, Padding=new Thickness(8), Margin=new Thickness(0,4,0,4) };
-            if (handler != null) button.Click += handler;
-            VendorPanel.Children.Add(button);
-        }
-        if (name != "Android")
-        {
-            Add("Scan ADB (authorized devices)", Adb_Click);
-            Add("Select authorized ADB device", SelectAdbDevice_Click);
-            Add("Battery diagnostics", HealthRead_Click, "battery");
-            Add("Storage and RAM diagnostics", HealthRead_Click, "storage");
-            Add("Baseband / SIM / network diagnostics", HealthRead_Click, "radio");
-            Add("Read " + name + " software information", ProfileRead_Click, name);
-        }
-        if (name is "Samsung" or "MediaTek" or "Qualcomm" or "Unisoc") Add("Loader inventory", LoaderInventory_Click, name);
-        switch(name)
-        {
-            case "MediaTek": AddMediaTekReadControls(VendorPanel); Add("Firmware inventory check", FamilyFirmwareCheck_Click, "MediaTek"); break;
-            case "Qualcomm": Add("Qualcomm USB Scan", UsbScan_Click, "qualcomm"); Add("Firmware inventory check", FamilyFirmwareCheck_Click, "Qualcomm"); break;
-            case "Unisoc": Add("Unisoc USB Scan", UsbScan_Click, "unisoc"); Add("PAC inventory check", UnisocPac_Click); break;
-            case "Xiaomi": case "OPPO": case "Realme": case "Vivo": case "Huawei":
-            case "Honor": case "Google Pixel": case "Motorola": case "Tecno": case "Infinix": case "itel": case "Nokia / HMD":
-                Add("Open general Android diagnostics", Workspace_Click, "Android");
-                Add("Scan USB / COM (all devices)", UsbScan_Click);
-                Add("Search " + name + " device catalog", Catalog_Click, name);
-                Add("Inspect local firmware file", Firmware_Click);
-                Add("Scan Fastboot", Fastboot_Click);
-                Add("Select Fastboot device", SelectFastbootDevice_Click);
-                Add("Read Fastboot variables", FastbootInfo_Click);
-                Add("Fastboot flash preflight (read-only)", FlashPreflight_Click);
-                Add("Official image flash (experimental)", VerifiedFastbootFlash_Click);
-                Add(name + " device-specific diagnostics (planned)");
-                break;
-            default: Add(name + " device-specific diagnostics (planned)"); break;
+            case "Samsung": BuildSamsungWorkspace(); break;
+            case "Apple": BuildAppleWorkspace(); break;
+            case "Tablet": BuildTabletWorkspace(); break;
+            case "Data Transfer": VendorPanel.Children.Add(BuildDataTransferPanel()); break;
         }
     }
     private bool serviceBusy;

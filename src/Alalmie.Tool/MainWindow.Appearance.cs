@@ -15,6 +15,14 @@ public partial class MainWindow
 
     private static readonly Appearance[] Appearances =
     [
+        new("Neon Cyber", "#060B18", "#0C1324", "#111B30", "#0A1020", "#1A2744", "#0D1526", "#1A2744",
+            "#E8EDF5", "#5A6B85", "#22D3EE", "#1A2744", "#0A1020"),
+        new("Military Ops", "#0A0A0A", "#141414", "#1A1A1A", "#111111", "#2A2A2A", "#111111", "#2A2A2A",
+            "#E5E5E5", "#666666", "#FF6B00", "#2A2A2A", "#0A0A0A"),
+        new("Gradient Glass", "#0C0A1D", "#13102B", "#1A1638", "#13102B", "#2D2555", "#1A1638", "#2D2555",
+            "#EDE9FE", "#7C72A0", "#A78BFA", "#2D2555", "#0C0A1D"),
+        new("Carbon Steel", "#0F1419", "#1A2332", "#232D3F", "#172030", "#2A3545", "#1E2A3C", "#2A3545",
+            "#E2E8F0", "#64748B", "#3B82F6", "#2A3545", "#0F1419"),
         new("Dark Titanium", "#111216", "#232529", "#303239", "#17181D", "#62656E", "#3A3C44", "#22242A",
             "#F4F6FA", "#B1B6C0", "#F0F3F8", "#777B87", "#171920"),
         new("Silver Glass", "#E2E5EB", "#F9FBFF", "#F8FAFD", "#DFE4EC", "#FFFFFF", "#E5EAF2", "#CBD3DF",
@@ -71,7 +79,7 @@ public partial class MainWindow
             }
         };
         ApplyWorkspaceMarks();
-        MarkWorkspace("Android");
+        MarkWorkspace("Samsung");
     }
 
     private void Appearance_Click(object sender, RoutedEventArgs e) => AppearanceMenu.IsOpen = !AppearanceMenu.IsOpen;
@@ -98,11 +106,41 @@ public partial class MainWindow
         SetTone("ThemeOutline", theme.Outline);
         SetTone("ThemeInput", theme.Input);
         SetTone("ThemeRaised", theme.Reflect);
-        SetTone("ThemeGreen", theme.Name == "Silver Glass" ? "#176444" : "#86EFAC");
-        SetTone("ThemeGold", theme.Name == "Silver Glass" ? "#72510A" : "#F4CB62");
-        SetTone("ThemeSelection", theme.Name == "Silver Glass" ? "#CFDEEE" : "#365572");
+        bool light = theme.Name == "Silver Glass";
+        SetTone("ThemeGreen", light ? "#176444" : theme.Name switch {
+            "Neon Cyber" => "#10B981", "Military Ops" => "#00FF88",
+            "Gradient Glass" => "#6EE7B7", "Carbon Steel" => "#10B981", _ => "#86EFAC" });
+        SetTone("ThemeGold", light ? "#72510A" : theme.Name switch {
+            "Neon Cyber" => "#FBBF24", "Military Ops" => "#FFD600",
+            "Gradient Glass" => "#FDE68A", "Carbon Steel" => "#F59E0B", _ => "#F4CB62" });
+        SetTone("ThemeSelection", light ? "#CFDEEE" : theme.Name switch {
+            "Neon Cyber" => "#0D2847", "Military Ops" => "#2A1A00",
+            "Gradient Glass" => "#2D2555", "Carbon Steel" => "#1E3A5F", _ => "#365572" });
         SetTone("ThemeSurface", theme.Surface);
-        SetTone("ThemeHover", theme.Name == "Silver Glass" ? "#E4EAF3" : "#505660");
+        SetTone("ThemeHover", light ? "#E4EAF3" : theme.Name switch {
+            "Neon Cyber" => "#1A2744", "Military Ops" => "#2A2A2A",
+            "Gradient Glass" => "#251F45", "Carbon Steel" => "#2A3545", _ => "#505660" });
+        SetTone("ThemeError", light ? "#DC2626" : theme.Name switch {
+            "Neon Cyber" => "#EF4444", "Military Ops" => "#FF3333",
+            "Gradient Glass" => "#F87171", "Carbon Steel" => "#EF4444", _ => "#EF4444" });
+        SetTone("ThemeErrorMuted", light ? "#EF4444" : theme.Name switch {
+            "Neon Cyber" => "#F87171", "Military Ops" => "#FF6B6B",
+            "Gradient Glass" => "#FCA5A5", "Carbon Steel" => "#F87171", _ => "#F87171" });
+        SetTone("ThemeSuccess", light ? "#059669" : theme.Name switch {
+            "Neon Cyber" => "#34D399", "Military Ops" => "#00FF88",
+            "Gradient Glass" => "#6EE7B7", "Carbon Steel" => "#34D399", _ => "#34D399" });
+        SetTone("ThemeAccent", light ? "#0891B2" : theme.Name switch {
+            "Neon Cyber" => "#22D3EE", "Military Ops" => "#00E5FF",
+            "Gradient Glass" => "#C4B5FD", "Carbon Steel" => "#38BDF8", _ => "#22D3EE" });
+        SetTone("ThemeWarning", light ? "#EA580C" : theme.Name switch {
+            "Neon Cyber" => "#FB923C", "Military Ops" => "#FF6B00",
+            "Gradient Glass" => "#FDBA74", "Carbon Steel" => "#FB923C", _ => "#FB923C" });
+        SetTone("ThemeLink", light ? "#2563EB" : theme.Name switch {
+            "Neon Cyber" => "#3B82F6", "Military Ops" => "#60A5FA",
+            "Gradient Glass" => "#818CF8", "Carbon Steel" => "#3B82F6", _ => "#60A5FA" });
+        SetTone("ThemeDeepBg", light ? "#D5DAE3" : theme.Name switch {
+            "Neon Cyber" => "#030712", "Military Ops" => "#050505",
+            "Gradient Glass" => "#070515", "Carbon Steel" => "#0A0F14", _ => "#0A0F14" });
 
         void SetTone(string key, string value)
         {
@@ -122,14 +160,21 @@ public partial class MainWindow
         {
             "#60A5FA" => "ThemeHeading",
             "#E2E8F0" or "#FFFFFF" => "ThemeText",
-            "#94A3B8" or "#AFC1D6" or "#8493A7" => "ThemeMuted",
-            "#FBBF24" => "ThemeGold",
+            "#94A3B8" or "#AFC1D6" or "#8493A7" or "#64748B" or "#475569" => "ThemeMuted",
+            "#FBBF24" or "#FFB800" => "ThemeGold",
             "#86EFAC" => "ThemeGreen",
             "#395578" or "#304158" => "ThemeOutline",
-            "#101827" => "ThemeInput",
-            "#24354D" or "#1D2D43" or "#1D2A3C" or "#27364A" => "ThemeRaised",
+            "#101827" or "#111827" => "ThemeInput",
+            "#24354D" or "#1D2D43" or "#1D2A3C" or "#27364A" or "#1E293B" => "ThemeRaised",
             "#17263D" or "#152238" or "#182438" => "ThemeSurface",
-            "#315A86" or "#334A65" => "ThemeSelection",
+            "#315A86" or "#334A65" or "#1E3A5F" => "ThemeSelection",
+            "#EF4444" or "#DC2626" => "ThemeError",
+            "#F87171" => "ThemeErrorMuted",
+            "#34D399" => "ThemeSuccess",
+            "#22D3EE" or "#0891B2" => "ThemeAccent",
+            "#FB923C" => "ThemeWarning",
+            "#2563EB" => "ThemeLink",
+            "#0A0F19" or "#0F172A" or "#111216" => "ThemeDeepBg",
             _ => null
         };
         return key is not null && appearanceTones.TryGetValue(key, out var tone)
@@ -201,9 +246,20 @@ public partial class MainWindow
         if (IsLoaded && SystemParameters.ClientAreaAnimation)
         {
             FrameworkElement workspace = name == "MediaTek" ? MtkWorkspaceHost : StandardWorkspaceScroll;
-            workspace.BeginAnimation(OpacityProperty, new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(150))
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+            // Fade in
+            workspace.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
             {
-                FillBehavior = FillBehavior.Stop
+                EasingFunction = ease, FillBehavior = FillBehavior.Stop
+            });
+
+            // Slide from left
+            var slide = new TranslateTransform(-18, 0);
+            workspace.RenderTransform = slide;
+            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(250))
+            {
+                EasingFunction = ease, FillBehavior = FillBehavior.Stop
             });
         }
     }
